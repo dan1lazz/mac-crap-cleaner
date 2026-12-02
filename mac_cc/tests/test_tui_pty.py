@@ -191,6 +191,9 @@ def main() -> int:
         ("info", "i"),
         ("info-top", "t"),
         ("back-7", "\x1b"),
+        ("grant-open", "g"),
+        ("grant-render", "r"),
+        ("grant-back", "\x1b"),
         ("quit", "q"),
     ]
     for name, keys in scenario:
@@ -257,6 +260,9 @@ def main() -> int:
     check(any(c in clean for c in "|/-\\"), "анимированный бар из | / - \\ виден")
     check("Анализ диска" in clean or "Крупнейшие" in clean or "крупнее" in clean,
           "экран анализа диска отработал")
+    check("Статус прав" in clean, "мастер «все права» отрисован")
+    check("Full Disk Access" in clean, "мастер показывает статус FDA")
+    check("sudo" in clean, "мастер показывает статус sudo")
 
     # курсор реально ходит ВВЕРХ по списку с заголовками групп
     def cursor_row(frame_raw: str) -> int:

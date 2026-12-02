@@ -905,6 +905,70 @@ CATALOG: Dict[str, str] = {
         "Full Disk Access is still not granted",
     "Статус определить не удалось": "Could not determine the status",
 
+    # ---- мастер «выдать все права" ----
+    "выдать все права": "grant all permissions",
+    "запустить мастер": "start the wizard",
+    "выдай мне все права": "grant me all permissions",
+    " Статус прав ": " Permission status ",
+    " Как это работает ": " How it works ",
+    "? не macOS: выдавать права не нужно":
+        "? not macOS: no permissions to grant",
+    "✓ Full Disk Access: защищённые каталоги "
+    "(Mail, Safari) доступны":
+        "✓ Full Disk Access: protected folders (Mail, Safari) are accessible",
+    "✗ Full Disk Access: нет — часть мусора (Mail, Safari, "
+    "кэши) пропускается, скан предупреждает о TCC":
+        "✗ Full Disk Access: missing — some junk (Mail, Safari, caches) "
+        "is skipped, the scan warns about TCC",
+    "? статус Full Disk Access не определён":
+        "? Full Disk Access status undetermined",
+    "✓ sudo: системные цели ⚿ будут очищаться":
+        "✓ sudo: system targets ⚿ will be cleaned",
+    "✗ sudo: системные цели ⚿ пропускаются "
+    "(нужен пароль администратора)":
+        "✗ sudo: system targets ⚿ are skipped (admin password required)",
+    "macOS запрещает программе выдавать права самой себе — "
+    "переключатель включаете вы (защита TCC/sudo).":
+        "macOS forbids a program from granting permissions to itself — "
+        "you flip the switch (TCC/sudo protection).",
+    "Мастер делает остальное: открывает нужную панель настроек, "
+    "ждёт переключатель до 10 минут, один раз запрашивает sudo.":
+        "The wizard does the rest: opens the right Settings pane, waits "
+        "for the switch for up to 10 minutes, asks for sudo once.",
+    "Статус пересобирается без перезапуска: предупреждения "
+    "о правах исчезают после «r» на экранах скана.":
+        "Status is rebuilt without a restart: permission warnings "
+        "disappear after pressing “r” on the scan screens.",
+    "Клавиша «g» — запустить мастер.": "Press “g” to start the wizard.",
+    "Не macOS: выдавать права здесь нечего":
+        "Not macOS: nothing to grant here",
+    "✓ Все права уже выданы — предупреждений не будет":
+        "✓ All permissions already granted — no warnings to silence",
+    "Открыл Системные настройки: включите {term} "
+    "в списке (жду до 10 минут)":
+        "Opened System Settings: enable {term} in the list "
+        "(waiting up to 10 minutes)",
+    "Ждём Full Disk Access…": "Waiting for Full Disk Access…",
+    "Ждём Full Disk Access": "Waiting for Full Disk Access",
+    "Откройте вручную: ": "Open it manually: ",
+    "✓ Full Disk Access подхвачен — перезапуск не нужен":
+        "✓ Full Disk Access picked up — no restart needed",
+    "Full Disk Access не выдан (время вышло) — "
+    "предупреждения TCC останутся":
+        "Full Disk Access not granted (timed out) — TCC warnings will "
+        "remain",
+    "Сейчас терминал запросит пароль sudo — введите его":
+        "The terminal will now ask for the sudo password — enter it",
+    "✓ sudo авторизован": "✓ sudo authorized",
+    "✗ sudo не авторизован: системные цели ⚿ пропускаются":
+        "✗ sudo not authorized: system targets ⚿ are skipped",
+    "Права частичны: не выдано — {list}":
+        "Permissions partial: missing — {list}",
+    "✓ Все права выданы: предупреждений о правах больше "
+    "не будет — на экранах скана нажмите «r»":
+        "✓ All permissions granted: no more permission warnings — "
+        "press “r” on the scan screens",
+
     # ---- v2.2: версионированный профиль ОС ----
     "Профиль ОС: {name} ({major})": "OS profile: {name} ({major})",
     "только Apple Silicon": "Apple Silicon only",

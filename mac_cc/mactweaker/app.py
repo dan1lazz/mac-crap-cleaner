@@ -515,8 +515,9 @@ class MenuItem:
 
 class MainMenu(Screen):
     title = "главное меню"
-    hints = (("↑↓", "выбор"), ("Enter", "открыть"), ("s", "APFS-снапшоты"),
-             ("i", "о системе"), ("p", "доступ к диску"), ("l", "язык"))
+    hints = (("↑↓", "выбор"), ("Enter", "открыть"), ("s", "снапшоты"),
+             ("i", "система"), ("p", "доступ"), ("g", "все права"),
+             ("l", "язык"))
 
     def __init__(self, app: App):
         super().__init__(app)
@@ -655,6 +656,8 @@ class MainMenu(Screen):
             return InfoScreen(self.app)
         if key == "p":
             return AccessScreen(self.app)
+        if key == "g":
+            return GrantAllScreen(self.app)
         if key == "l":
             nxt = "en" if get_lang() == "ru" else "ru"
             set_lang(nxt, persist=True, paths=self.app.paths)
@@ -750,7 +753,8 @@ class AccessScreen(Screen):
     приложение нужно включить в настройках, и умеет сам открыть нужный раздел.
     """
     title = "доступ к диску"
-    hints = (("o", "открыть настройки"), ("r", "проверить снова"),)
+    hints = (("o", "открыть настройки"), ("r", "проверить снова"),
+             ("g", "выдать все права"))
 
     #: раздел «Полный доступ к диску» в Системных настройках
     FDA_SETTINGS_URL = ("x-apple.systempreferences:"
@@ -839,7 +843,168 @@ class AccessScreen(Screen):
             else:
                 self.app.say(tr("Статус определить не удалось"), "info")
             return None
+        if key == "g":
+            return GrantAllScreen(self.app)
         return super().on_key(key, ctx)
+
+
+class GrantAllScreen(Screen):
+    """Мастер «Выдай мне все права»: Full Disk Access + sudo одним заходом.
+
+    macOS сознательно не позволяет программе выдать права самой себе —
+    подтверждение даёт только человек (защита TCC/sudo, её не обходят).
+    Мастер делает максимум возможного: сам открывает нужную панель
+    Системных настроек и ждёт переключателя (поллинг), затем один раз
+    запрашивает sudo, после чего статус пересобирается без перезапуска
+    программы — предупреждения «нет прав TCC» и бейджи ⚿ исчезают.
+    """
+
+    title = "выдать все права"
+    hints = (("g", "запустить мастер"),)
+
+    #: раздел «Полный доступ к диску» в Системных настройках
+    FDA_SETTINGS_URL = ("x-apple.systempreferences:"
+                        "com.apple.preference.security?Privacy_AllFiles")
+    #: сколько ждать переключателя FDA (поллинг каждые 2 с)
+    WAIT_SECONDS = 600
+
+    def __init__(self, app: App):
+        super().__init__(app)
+        self._checked = False
+        self._fda: Optional[bool] = None
+        self._sudo = False
+
+    def _refresh(self) -> None:
+        """Перечитать статус (один subprocess-вызов вместо спама на кадр)."""
+        self._fda = osprofile.has_full_disk_access(self.app.paths)
+        self._sudo = sudo_ok(non_interactive=True)
+        self._checked = True
+
+    def render(self, ctx: RenderContext) -> List[str]:
+        p, t = self.app.p, self.app.theme
+        w = ctx.width
+        darwin = osprofile.snapshots_supported()
+        if not self._checked:
+            self._refresh()
+        out = [p.hline(w, t.tl, t.tr, tr(" Статус прав "))]
+        if not darwin:
+            out.append("  " + p.color(tr("? не macOS: выдавать права не нужно"),
+                                      t.dim))
+        else:
+            fda = self._fda
+            if fda is True:
+                out.append("  " + p.color(tr(
+                    "✓ Full Disk Access: защищённые каталоги "
+                    "(Mail, Safari) доступны"), t.green))
+            elif fda is False:
+                out.append("  " + p.color(tr(
+                    "✗ Full Disk Access: нет — часть мусора (Mail, Safari, "
+                    "кэши) пропускается, скан предупреждает о TCC"), t.yellow))
+            else:
+                out.append("  " + p.color(
+                    tr("? статус Full Disk Access не определён"), t.dim))
+            if self._sudo:
+                out.append("  " + p.color(tr(
+                    "✓ sudo: системные цели ⚿ будут очищаться"), t.green))
+            else:
+                out.append("  " + p.color(tr(
+                    "✗ sudo: системные цели ⚿ пропускаются "
+                    "(нужен пароль администратора)"), t.yellow))
+        out.append(p.hline(w, t.lt, t.rt, tr(" Как это работает ")))
+        notes = [
+            tr("macOS запрещает программе выдавать права самой себе — "
+               "переключатель включаете вы (защита TCC/sudo)."),
+            tr("Мастер делает остальное: открывает нужную панель настроек, "
+               "ждёт переключатель до 10 минут, один раз запрашивает sudo."),
+            tr("Статус пересобирается без перезапуска: предупреждения "
+               "о правах исчезают после «r» на экранах скана."),
+        ]
+        for s in notes:
+            out.append("  " + truncate(s, w - 2))
+        out.append("")
+        out.append("  " + p.color(tr(
+            "Клавиша «g» — запустить мастер."), t.bold))
+        return out
+
+    def on_key(self, key: str, ctx: RenderContext) -> Optional[Screen]:
+        if key in ("g", Key.ENTER):
+            self.run_master()
+            self._checked = False      # статус мог измениться — перечитать
+            return None
+        if key == "r":
+            self._checked = False
+            return None
+        return super().on_key(key, ctx)
+
+    def _draw(self) -> None:
+        """Показать текущий кадр (перед блокирующим запросом sudo)."""
+        try:
+            self.app.term.draw(self.app.frame(self, self.app.context()))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def run_master(self) -> None:
+        app = self.app
+        if not osprofile.snapshots_supported():
+            app.say(tr("Не macOS: выдавать права здесь нечего"), "info")
+            return
+        if osprofile.has_full_disk_access(app.paths) is True \
+                and sudo_ok(non_interactive=True):
+            app.say(tr("✓ Все права уже выданы — предупреждений не будет"), "ok")
+            return
+        # 1) Full Disk Access: открыть панель и ждать переключателя
+        if osprofile.has_full_disk_access(app.paths) is not True:
+            rc, _ = run(["open", self.FDA_SETTINGS_URL], timeout=10)
+            term_name = AccessScreen.terminal_name()
+            if rc == 0:
+                app.say(tr("Открыл Системные настройки: включите {term} "
+                           "в списке (жду до 10 минут)").format(term=term_name),
+                        "info")
+            else:
+                app.say(tr("Откройте вручную: ") + osprofile.fda_hint(), "warn")
+            got: Dict[str, bool] = {}
+
+            def wait(tick) -> None:
+                steps = self.WAIT_SECONDS // 2
+                for i in range(steps):
+                    tick(i, steps, tr("Ждём Full Disk Access…"))
+                    time.sleep(2)
+                    if osprofile.has_full_disk_access(app.paths) is True:
+                        got["fda"] = True
+                        return
+
+            app.task(tr("Ждём Full Disk Access"), wait)
+            if got.get("fda"):
+                app.say(tr("✓ Full Disk Access подхвачен — перезапуск не нужен"),
+                        "ok")
+            elif osprofile.has_full_disk_access(app.paths) is True:
+                app.say(tr("✓ Full Disk Access выдан"), "ok")
+            else:
+                app.say(tr("Full Disk Access не выдан (время вышло) — "
+                           "предупреждения TCC останутся"), "warn")
+        # 2) sudo: один запрос пароля (в терминале, через системный запрос)
+        if not sudo_ok(non_interactive=True):
+            app.say(tr("Сейчас терминал запросит пароль sudo — введите его"),
+                    "info")
+            self._draw()
+            ok = sudo_ok(non_interactive=False)
+            app.say(tr("✓ sudo авторизован") if ok else
+                    tr("✗ sudo не авторизован: системные цели ⚿ пропускаются"),
+                    "ok" if ok else "warn")
+        # 3) пересобрать статус: баннеры и sysinfo обновятся без перезапуска
+        app.sysinfo = None
+        app.refresh_sysinfo()
+        missing = []
+        if osprofile.has_full_disk_access(app.paths) is not True:
+            missing.append("Full Disk Access")
+        if not sudo_ok(non_interactive=True):
+            missing.append("sudo")
+        if missing:
+            app.say(tr("Права частичны: не выдано — {list}")
+                    .format(list=", ".join(missing)), "warn")
+        else:
+            app.say(tr("✓ Все права выданы: предупреждений о правах больше "
+                       "не будет — на экранах скана нажмите «r»"), "ok")
 
 
 # --------------------------------------------------------------------------- #

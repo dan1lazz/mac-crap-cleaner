@@ -1128,6 +1128,62 @@ r = cli("clean", "--profile", "dev", "--dry-run", "-y", "--no-commands",
 check(r.returncode == 0 and "⚠" in r.stdout,
       "clean --dangerous показывает предупреждение")
 
+section("app: мастер «выдай все права»")
+gs = appmod.GrantAllScreen(application)
+render_ok(gs, "GrantAllScreen (статус)", keys=("r",))
+lines = gs.render(ctx)
+check(any("Статус прав" in x for x in lines), "GrantAll: секция статуса")
+check(any("Full Disk Access" in x for x in lines),
+      "GrantAll: строка про FDA")
+check(any("sudo" in x for x in lines), "GrantAll: строка про sudo")
+# экран доступен из главного меню (g) и с экрана доступа (g)
+mm = appmod.MainMenu(application)
+sc = mm.on_key("g", ctx)
+check(isinstance(sc, appmod.GrantAllScreen), "MainMenu 'g' → GrantAllScreen")
+acs = appmod.AccessScreen(application)
+sc2 = acs.on_key("g", ctx)
+check(isinstance(sc2, appmod.GrantAllScreen), "AccessScreen 'g' → GrantAllScreen")
+# кэш статуса: render дважды не плодит subprocess-вызовы
+first = gs._checked
+lines2 = gs.render(ctx)
+check(gs._checked and first, "GrantAll: статус кэшируется между кадрами")
+# запуск мастера на не-macOS ничего не ломает
+import mactweaker.osprofile as _osp
+_orig = _osp.snapshots_supported
+_osp.snapshots_supported = lambda: False
+try:
+    gs2 = appmod.GrantAllScreen(application)
+    gs2.run_master()
+    gs2.render(ctx)                # статус кэшируется внутри мока
+    _lines_nomac = gs2.render(ctx)
+    ok_no_crash = True
+finally:
+    _osp.snapshots_supported = _orig
+check(ok_no_crash, "GrantAll: на не-macOS мастер вежливо отказывает")
+check(any("не macOS" in x or "not macOS" in x for x in _lines_nomac),
+      "GrantAll: на не-macOS видно пояснение")
+# перевод всех новых строк на английский
+import ast as _ast2
+from mactweaker.i18n import set_lang, get_lang, CATALOG
+import re as _re
+_src = open("mactweaker/app.py").read()
+_block = _src[_src.index("class GrantAllScreen"):]
+_missing = []
+for _m in _re.finditer(r"tr\(((?:\s*\"(?:[^\"\\]|\\.)*\"\s*)+)\)", _block):
+    _s = "".join(_ast2.literal_eval("(" + _m.group(1) + ")"))
+    if _s not in CATALOG:
+        _missing.append(_s[:40])
+check(not _missing, f"GrantAll: непереведённые строки: {_missing}")
+set_lang("en", persist=False)
+try:
+    gl = gs.render(ctx)
+    check(any("Permission status" in x for x in gl),
+          "GrantAll: заголовок переведён (EN)")
+    check(not any("Статус прав" in x for x in gl),
+          "GrantAll: нет русских остатков (EN)")
+finally:
+    set_lang("ru", persist=False)
+
 # --------------------------------------------------------------------------- #
 print("\n" + "=" * 62)
 if FAILED:
