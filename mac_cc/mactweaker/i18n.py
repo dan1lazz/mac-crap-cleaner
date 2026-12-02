@@ -404,6 +404,7 @@ CATALOG: Dict[str, str] = {
 
     # ---- статусы очистки ----
     "освобождено: {size}": "freed: {size}",
+    "освобождено {size}": "freed {size}",
     "не удалось: {n}": "failed: {n}",
     "пропущено (нет прав): {n}": "skipped (no rights): {n}",
     "ошибок: {n}": "errors: {n}",

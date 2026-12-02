@@ -243,7 +243,8 @@ def cmd_clean(args) -> int:
           f"{tr('пропущено (нет прав): {n}').format(n=skipped)}")
     if not args.hard and not args.dry_run and freed:
         print("  " + tr("всё в Корзине — можно вернуть или очистить её"))
-    journal.add("clean", f"{freed} байт",
+    # язык журнала = язык интерфейса: не хардкодим русские строки в записи
+    journal.add("clean", tr("освобождено {size}").format(size=human(freed)),
                 {"profile": args.profile, "hard": args.hard,
                  "targets": [t.name for t in targets]})
     _warn_denied(paths)
