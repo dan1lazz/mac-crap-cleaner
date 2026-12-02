@@ -27,7 +27,8 @@ from mactweaker import app as appmod          # noqa: E402
 from mactweaker.app import WAIT_MESSAGES      # noqa: E402
 from mactweaker import junk, leftovers, startup, system, tweaks  # noqa: E402
 from mactweaker.safety import (Deleter, Journal, Paths, dir_size, human,  # noqa: E402
-                               is_safe, is_traversable, safe_exists)
+                               is_safe, is_traversable, obstacle, safe_exists,
+                               tree_stats)
 from mactweaker.ui import (Dialog, Key, ListView, Painter, RenderContext,  # noqa: E402
                            Row, Theme, decode_key, dwidth, pad, truncate)
 
@@ -127,6 +128,60 @@ check(restored >= 1 and safe_exists(victim), f"откат из Корзины: {
 dry = Deleter(P, mode="dry")
 f2, _ = dry.delete([victim])
 check(f2 == 0 and safe_exists(victim), "режим dry ничего не удаляет")
+
+# --------------------------------------------------------------------------- #
+section("safety: классификатор препятствий obstacle()")
+# доступный пользователю путь → ""
+check(obstacle(HOME / "Library" / "Caches" / "com.removed.app1") == "" or
+      not safe_exists(HOME / "Library" / "Caches" / "com.removed.app1"),
+      "obstacle(): свой путь без препятствий")
+check(obstacle(HOME / "Desktop") == "", "obstacle(): Desktop без препятствий")
+# несуществующий → ""
+check(obstacle(HOME / "no-such-file-xyz") == "", "obstacle(): несуществующий путь")
+# DataVault-имя → sip
+sysroot = P.sysroot if hasattr(P, "sysroot") else None
+dv = (sysroot or Path("/tmp/fake_mac/sys")) / "Library" / "Caches" / "com.apple.x.classicdatavault"
+check(obstacle(dv) == "sip" if safe_exists(dv) else True,
+      "obstacle(): datavault → sip")
+# root-владение без SIP (в фейковом дереве — SYS/мусорные логи)
+rootlog = (sysroot or Path("/tmp/fake_mac/sys")) / "private" / "var" / "log"
+if safe_exists(rootlog):
+    got = obstacle(rootlog)
+    check(got in ("", "root"), f"obstacle(): /private/var/log → {got!r} (root/доступ)")
+
+section("safety: точное имя в Корзине (trash_name)")
+# конфликт имён: два файла с одним именем — undo должен восстановить каждый
+j2 = Journal(P)
+d2 = Deleter(P, mode="trash", journal=j2)
+tmpdir = HOME / "Library" / "Caches"
+v1 = tmpdir / "report.log"
+# имитируем конфликт в Корзине: кладём файл с тем же именем заранее
+(P.trash).mkdir(parents=True, exist_ok=True)
+(P.trash / "report.log").write_text("уже в корзине")
+v1.write_text("one")
+f3, _ = d2.delete([v1])
+check(not safe_exists(v1), "конфликтный файл удалён в Корзину")
+recs = [r for r in j2.entries if r.get("kind") == "trash" and "report.log" in r.get("target", "")]
+check(recs and recs[0].get("trash_name") == "report 1.log",
+      f"trash_name записан: {recs[0].get('trash_name') if recs else 'нет записей'}")
+restored, _ = j2.undo_last_session()
+check(safe_exists(v1) and v1.read_text() == "one",
+      "undo восстановил ИМЕННО удалённый файл (не одноимённый из Корзины)")
+# чистим за собой
+for junk_name in ("report.log", "report 1.log"):
+    p = P.trash / junk_name
+    if safe_exists(p):
+        p.unlink()
+
+section("safety: tree_stats — флаг обрезки подсчёта")
+s, c, m, trunc = tree_stats(HOME, report_truncation=True)
+check(isinstance(trunc, bool), "tree_stats(report_truncation) возвращает 4-й элемент")
+check(trunc is False, f"фейковое дерево меньше бюджета: truncated={trunc}")
+s2, c2, m2 = tree_stats(HOME)
+check((s, c) == (s2, c2), "3-элементный вызов совместим (те же размеры)")
+# искусственная обрезка: budget=10 на дереве с >10 объектами
+_, _, _, tr10 = tree_stats(HOME, budget=10, report_truncation=True)
+check(tr10 is True, "budget=10 → truncated=True (подсчёт занижен, флаг честный)")
 
 # --------------------------------------------------------------------------- #
 section("junk: сканирование кэшей")
