@@ -176,12 +176,107 @@ def needs_root(path: Path) -> bool:
 
 
 # --------------------------------------------------------------------------- #
+#  Классификатор препятствий: ПОЧЕМУ цель недоступна
+#
+#  Три разных вида защиты Apple часто выглядят для пользователя одинаково
+#  («Operation not permitted»), но лечатся по-разному:
+#
+#    ""      — путь доступен, препятствий нет;
+#    "root"  — владель root:wheel и т.п. → sudo РЕАЛЬНО поможет;
+#    "fda"   — каталог защищён TCC (Full Disk Access) → sudo НЕ поможет,
+#              нужно выдать FDA терминалу/приложению в Системных настройках;
+#    "sip"   — SIP/DataVault (флаг restricted, sealed system volume)
+#              → не удаляется В ПРИНЦИПЕ ни sudo, ни FDA.
+#
+#  Порядок проверки важен: SIP-флаг виден без попыток записи, TCC отличаем
+#  от root-владения по тому, что TCC запрещает даже чтение каталогов,
+#  принадлежащих текущему пользователю (или root), с EPERM без объекта.
+# --------------------------------------------------------------------------- #
+
+#: Системные префиксы, на которые не распространяются права файла: даже при
+#: root-владении запись туда — SIP, а не просто «нужен sudo».
+_SIP_PREFIXES: Tuple[str, ...] = (
+    "/System/", "/private/var/db/", "/usr/except/", "/Library/Updates/",
+)
+
+
+def _has_sip_flag(path: Path) -> bool:
+    """SIP-флаги (restricted/linkinvalid/hidden) через stat(2) st_flags.
+
+    macOS-специфичное поле st_flags: SF_RESTRICTED (0x00080000) и т.п.
+    На не-macOS поле отсутствует → всегда False. Флаг наследуется только
+    прямыми файлами — на каталог-родитель смотреть бессмысленно.
+    """
+    try:
+        st = os.stat(path)
+        flags = getattr(st, "st_flags", 0)
+        # SF_RESTRICTED | SF_NOUNLINK — оба мешают удалению
+        return bool(flags & (0x00080000 | 0x00100000))
+    except (OSError, AttributeError):
+        return False
+
+
+def _is_sip_path(path: Path) -> bool:
+    p = str(path)
+    return any(p == pref.rstrip("/") or p.startswith(pref) for pref in _SIP_PREFIXES)
+
+
+def obstacle(path) -> str:
+    """Классифицировать препятствие для удаления пути.
+
+    Возвращает "" | "root" | "fda" | "sip". Только чтение метаданных и
+    одна проверка os.access — никакого I/O и никаких попыток записи.
+    """
+    try:
+        p = Path(path)
+    except (TypeError, ValueError):
+        return ""
+    try:
+        exists = p.exists()
+    except OSError:
+        # lstat запрещён TCC → это и есть признак TCC-защиты
+        return "fda"
+    if not exists and not p.is_symlink():
+        return ""
+    # 1) SIP/DataVault — первичен: проверяем по пути и флагу файла
+    if is_datavault(p):
+        return "sip"
+    if _has_sip_flag(p) or _is_sip_path(p):
+        return "sip"
+    # 2) TCC-защищённые каталоги: чтение/листинг запрещены ДАЖЕ владельцу
+    #    или root-каталогу вне SIP-зон (~/Library/Mail без FDA,
+    #    /Library/Caches/com.apple.aned и т.п.). Отличительный признак:
+    #    даже scandir/lstat даёт EPERM, при том что обычный root-каталог
+    #    (например /private/var/log/asl) листается, но не пишется.
+    try:
+        if os.path.isdir(p) and not os.access(p, os.R_OK):
+            # dir нечитаем: TCC, если не под sudo-root'ом
+            if is_root():
+                pass          # под root'ом нечитаемость — SIP/DataVault, уже проверено
+            else:
+                return "fda"
+    except OSError:
+        return "fda"
+    # 3) Не пишется, но читается — обычное root-владение: sudo поможет
+    try:
+        if not os.access(p, os.W_OK):
+            return "root"
+    except OSError:
+        return "root"
+    return ""
+
+
+# --------------------------------------------------------------------------- #
 #  Размеры и формат
 # --------------------------------------------------------------------------- #
 
-def tree_stats(path, follow_symlinks: bool = False,
-               budget: int = 400000) -> Tuple[int, int, float]:
+def tree_stats(path, follow_symlinks: bool = False, budget: int = 400000,
+               report_truncation: bool = False):
     """(байты, число файлов, самая свежая mtime) за ОДИН проход по дереву.
+
+    При report_truncation=True возвращает 4-й элемент — bool «подсчёт
+    обрезан бюджетом»: гигантские деревья считаются заниженно, и флаг
+    позволяет интерфейсу честно показать «> N» вместо точного числа.
 
     Раньше размер и mtime считались двумя отдельными обходами (dir_size +
     newest_mtime) — каждый найденный каталог обходился по дереву дважды.
@@ -194,13 +289,15 @@ def tree_stats(path, follow_symlinks: bool = False,
     p = Path(path)
     st = safe_lstat(p)
     if st is None:
-        return 0, 0, 0.0
+        return (0, 0, 0.0, False) if report_truncation else (0, 0, 0.0)
     if stat_module.S_ISLNK(st.st_mode):
-        return 0, 1, st.st_mtime
+        return (0, 1, st.st_mtime, False) if report_truncation else (0, 1, st.st_mtime)
     if stat_module.S_ISREG(st.st_mode):
-        return st.st_size, 1, st.st_mtime
+        return (st.st_size, 1, st.st_mtime, False) if report_truncation \
+            else (st.st_size, 1, st.st_mtime)
     if not stat_module.S_ISDIR(st.st_mode):
-        return 0, 0, st.st_mtime
+        return ((0, 0, st.st_mtime, False) if report_truncation
+                else (0, 0, st.st_mtime))
 
     total = 0
     count = 0
@@ -232,6 +329,12 @@ def tree_stats(path, follow_symlinks: bool = False,
                     latest = est.st_mtime
             else:
                 count += 1   # symlink/fifo/socket — учитываем как файл-макет
+    # цикл выше выходит либо когда stack пуст (дерево обошли целиком —
+    # не обрезано), либо когда исчерпан budget (в stack остались необработанные
+    # каталоги). Поэтому «обрезано» ⇔ stack непуст.
+    truncated = bool(stack)
+    if report_truncation:
+        return total, count, latest, truncated
     return total, count, latest
 
 
@@ -658,6 +761,7 @@ class Deleter:
                     break
         # запасной путь: mv в ~/.Trash (сохраняем уникальность имён)
         trash = self.paths.trash
+        trashed_to: Dict[Path, Path] = {}   # src -> точное имя в Корзине
         for p in targets:
             if p in ok:
                 continue
@@ -671,6 +775,7 @@ class Deleter:
                 shutil.move(str(p), str(dest))
                 if not safe_exists(p):
                     ok.append(p)
+                    trashed_to[p] = dest
             except (OSError, shutil.Error):
                 if self.use_sudo:
                     code, _ = run(["sudo", "-n", "mv", "--", str(p), str(trash)])
@@ -678,7 +783,14 @@ class Deleter:
                         ok.append(p)
         if self.journal:
             for p in ok:
-                self.journal.add("trash", str(p))
+                # точное имя в Корзине: «report.log» не «восстановится» как
+                # «report 2.log» при конфликте имён в undo
+                dest = trashed_to.get(p)
+                if dest is not None:
+                    self.journal.add("trash", str(p), {"trash_name": dest.name})
+                else:
+                    # Finder-путь или sudo-mv: точное имя неизвестно
+                    self.journal.add("trash", str(p), {"sudo": self.use_sudo})
         return ok
 
     def _rm(self, p: Path) -> bool:
@@ -789,7 +901,7 @@ class Journal:
             if safe_exists(src):
                 restored += 1
                 continue
-            found = self._find_in_trash(src.name)
+            found = self._find_in_trash(src.name, rec.get("trash_name"))
             if found:
                 try:
                     shutil.move(str(found), str(src))
@@ -800,11 +912,18 @@ class Journal:
                 problems.append(f"{src}: не найдено в Корзине")
         return restored, problems
 
-    def _find_in_trash(self, name: str) -> Optional[Path]:
+    def _find_in_trash(self, name: str, trash_name: Optional[str] = None) -> Optional[Path]:
         trash = self.paths.trash
+        # 1) точное имя из журнала (записывается с v2.2.4) — однозначно
+        if trash_name:
+            cand = trash / trash_name
+            if safe_exists(cand):
+                return cand
         cand = trash / name
         if safe_exists(cand):
             return cand
+        # 2) старые записи журнала без trash_name — прежний эвристический
+        #    поиск по префиксу stem (совместимость)
         stem = Path(name).stem
         for e in safe_scandir(trash):
             if e.name.startswith(stem):

@@ -188,8 +188,10 @@ def has_full_disk_access(paths: Optional[Paths] = None) -> Optional[bool]:
     if sys.platform != "darwin" and os.uname().sysname != "Darwin":
         return None
     paths = paths or Paths.detect()
+    # Зонды — только реально существующие TCC-защищённые каталоги.
+    # ~/Library/Application Support/com.apple.TCC не существует у пользователя
+    # и как зонд бесполезен: Safari/Mail закрываются TCC на чтение без FDA.
     probes = [
-        paths.lib / "Application Support" / "com.apple.TCC",
         paths.lib / "Safari",
         paths.lib / "Mail",
         Path("/Library/Application Support/com.apple.TCC"),

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from .safety import (Deleter, Paths, dir_size, expand_glob, human, is_datavault,
+from .safety import (Deleter, Paths, dir_size, expand_glob, human, is_datavault, obstacle,
                      is_safe, is_traversable, matches_exclude, needs_root,
                      newest_mtime, run, safe_exists, safe_isdir, safe_lstat,
                      safe_scandir, tree_stats)
@@ -273,6 +273,20 @@ class JunkTarget:
     kind: str = "paths"                       # paths | command | downloads | trash
     command: Optional[Tuple[str, ...]] = None
     dangerous: bool = False                   # веса моделей/диски VM — не кэш!
+    #: Классификация препятствий по путям: {"root"|"fda"|"sip": [paths]}.
+    #: Заполняется в measure() при скане; для UI — obstacle_summary().
+    obstacles: Dict[str, List[str]] = field(default_factory=dict)
+    #: True — дерево больше бюджета обхода (400k объектов), размер занижен.
+    size_truncated: bool = False
+
+    def obstacle_summary(self) -> str:
+        """«», 'root', 'fda', 'sip' или 'mix' — сводка препятствий цели."""
+        kinds = [k for k in ("root", "fda", "sip") if k in self.obstacles]
+        if not kinds:
+            return ""
+        if len(kinds) == 1:
+            return kinds[0]
+        return "mix"
 
     @property
     def age_days(self) -> float:
@@ -402,14 +416,27 @@ def scan_junk(paths: Paths,
         for p in t.paths:
             if not safe_exists(p):
                 continue
-            # размер, число файлов и mtime — за ОДИН проход по дереву
-            s, c, m = tree_stats(p)
+            # размер, число файлов и mtime — за ОДИН проход по дереву;
+            # 4-й элемент — «подсчёт обрезан бюджетом» (размер занижен)
+            s, c, m, trunc = tree_stats(p, report_truncation=True)
             size += s
             files += c
+            if trunc:
+                t.size_truncated = True
             if t.kind == "downloads" and m > mt:
                 mt = m
             live.append(p)
         t.paths, t.size, t.files, t.mtime = live, size, files, mt
+        # Классификация препятствий: для каждой цели — почему она может
+        # не удалиться (root / fda / sip). Считается по первому пути цели;
+        # путь без препятствий в словарь не попадает.
+        obst: Dict[str, List[str]] = {}
+        for p in live:
+            kind = obstacle(p)
+            if kind and kind != "root":
+                obst.setdefault(kind, []).append(str(p))
+        if obst:
+            t.obstacles = obst
         if any(needs_root(p) for p in live):
             t.root_required = True
         return t
@@ -888,6 +915,11 @@ def clean_targets(targets: Sequence[JunkTarget], deleter: Deleter,
         if t.root_required and not deleter.use_sudo:
             skipped += len(t.paths)
             continue
+        # SIP-цели не удаляются В ПРИНЦИПЕ (sudo/FDA не помогают) — не пытаемся
+        sip_paths = [p for p in usable if obstacle(p) == "sip"]
+        if sip_paths:
+            usable = [p for p in usable if obstacle(p) != "sip"]
+            skipped += len(sip_paths)
         f, failed = deleter.delete(usable)
         freed += f
         skipped += len(failed)
