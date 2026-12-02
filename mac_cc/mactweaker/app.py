@@ -894,9 +894,16 @@ class CleanerScreen(Screen):
             rows.append(Row(cells=[f"── {tr(cat)} " + "─" * 20], selectable=False,
                             dim=True))
             for t in grouped[cat]:
-                size_s = human(t.size) if t.kind != "command" else "команда"
+                size_s = ("≥ " + human(t.size)) if (t.kind != "command" and t.size_truncated) \
+                    else (human(t.size) if t.kind != "command" else "команда")
                 name = tr(t.name)
-                if t.root_required:
+                # Бейдж препятствий: честно показываем, ПОЧЕМУ цель не удалится
+                ob = t.obstacle_summary()
+                if ob == "sip":
+                    name = self.app.p.color("⛔ ", self.app.theme.red) + name
+                elif ob == "fda":
+                    name = self.app.p.color("🔒 ", self.app.theme.yellow) + name
+                elif t.root_required:
                     name = self.app.p.color("⚿ ", self.app.theme.yellow) + name
                 if t.dangerous:
                     name = self.app.p.color("⚠ ", self.app.theme.red) + name
@@ -1047,15 +1054,31 @@ class CleanerScreen(Screen):
                           use_sudo=self.app.use_sudo, journal=self.app.journal)
         result: Dict[str, int] = {"freed": 0, "errors": 0, "skipped": 0}
 
+        # keep-alive sudo: длинный скан/очистка занимают больше 5 минут —
+        # без продления таймстемпа sudo -n внутри Deleter тихо провалится
+        import threading
+        stop_keepalive = threading.Event()
+
+        def _sudo_keepalive():
+            while not stop_keepalive.wait(60):
+                if not self.app.use_sudo:
+                    return
+                run(["sudo", "-n", "-v"], timeout=10)
+
+        if self.app.use_sudo:
+            threading.Thread(target=_sudo_keepalive, daemon=True).start()
+
         def work(tick):
             freed, errors, skipped = junk.clean_targets(sel, deleter, progress=tick)
             result["freed"], result["errors"], result["skipped"] = freed, errors, skipped
 
         self.app.task("Очистка", work)
+        stop_keepalive.set()
         freed = result["freed"]
         self.app.session_freed += freed
         self.app.refresh_sysinfo()
-        self.app.journal.add("clean", f"{freed} байт",
+        # язык журнала = язык интерфейса (раньше было захардкожено «байт»)
+        self.app.journal.add("clean", tr("освобождено {size}").format(size=human(freed)),
                              {"profile": self.profile, "hard": self.hard,
                               "targets": [t.name for t in sel]})
         msg = (tr("Освобождено {size}").format(size=human(freed))
