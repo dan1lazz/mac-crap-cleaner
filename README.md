@@ -82,7 +82,7 @@ Full list in [CHANGELOG.md](CHANGELOG.md).
 ---
 
 ```
-mac_tweaker/
+mac_cc/
 ├── maccc.py              # entry point (TUI + CLI)
 ├── build_bundle.py       # builds a single file: dist/maccc_bundle.py
 ├── mactweaker/
