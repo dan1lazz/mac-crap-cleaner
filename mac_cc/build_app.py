@@ -300,6 +300,15 @@ def build() -> int:
     else:
         print(f"  ! нет {ICON_SRC.relative_to(ROOT)} — иконка пропущена")
 
+    # ad-hoc подпись: на Apple Silicon неподписанное приложение не запускается
+    # («damaged» / требуется codesign вручную). Подпись бесплатна и не требует
+    # Apple Developer ID — её достаточно для запуска на своём Mac.
+    if sys.platform == "darwin":
+        rc = subprocess.call(
+            ["codesign", "--force", "--deep", "-s", "-", str(APP_DIR)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("  ad-hoc подпись: " + ("ok" if rc == 0 else "не удалась"))
+
     # zip с сохранением прав исполнения
     if ZIP_PATH.exists():
         ZIP_PATH.unlink()
@@ -323,10 +332,9 @@ def build() -> int:
     print()
     print("  Установка:")
     print(f"    unzip -o {ZIP_PATH.name} -d /Applications/")
-    print("    # при первом запуске Gatekeeper может спросить разрешение:")
+    print("    # при первом запуске Gatekeeper спросит разрешение (сборка не заверена Apple):")
     print(f"    xattr -dr com.apple.quarantine '/Applications/{APP_NAME}.app'")
-    print("    # (опционально) ad-hoc подпись для своего Mac:")
-    print(f"    codesign --force --deep -s - '/Applications/{APP_NAME}.app'")
+    print("    # (подпись ad-hoc уже сделана при сборке; для своего Mac этого достаточно)")
     return 0
 
 

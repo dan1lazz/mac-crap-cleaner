@@ -25,13 +25,19 @@ jobs:
           echo "tag=$TAG version=$VER"
           [ "$TAG" = "$VER" ] || { echo "::error::тег $TAG != __version__ $VER"; exit 1; }
 
-      - name: Прогнать тесты (346 проверок)
+      - name: Прогнать тесты (430 проверок)
         working-directory: mac_cc
         run: python3 tests/test_all.py
 
       - name: Собрать бандл и .app
         working-directory: mac_cc
-        run: python3 build_app.py    # бандл собирается автоматически
+        run: python3 build_app.py    # бандл собирается автоматически, .app подписывается ad-hoc
+
+      - name: Собрать архив исходников
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          git archive --format=zip --prefix="mac-crap-cleaner-${TAG}/" \
+            -o "mac_cc/dist/mac-crap-cleaner-${TAG}-source.zip" HEAD
 
       - name: Вытащить заметки релиза из CHANGELOG.md
         run: |
@@ -54,3 +60,4 @@ jobs:
           files: |
             mac_cc/dist/Mac-Crap-Cleaner-app.zip
             mac_cc/dist/maccc_bundle.py
+            mac_cc/dist/mac-crap-cleaner-*-source.zip

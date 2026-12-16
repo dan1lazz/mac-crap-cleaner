@@ -1303,6 +1303,8 @@ CATALOG: Dict[str, str] = {
     "будет удалено снапшотов: {n}": "snapshots to delete: {n}",
     "обслуживание": "maintenance",
     "расширенная очистка": "extended cleanup",
+    "артефакты проектов": "project artifacts",
+    "удаление приложений": "uninstall apps",
     "Да": "Yes",
     "Нет": "No",
     "не удалось": "failed",

@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="895" height="619" viewBox="0 0 895 619" role="img" aria-label="Main menu screenshot">
+<rect width="895" height="619" rx="12" fill="#0d1117"/>
+<path d="M0 12a12 12 0 0 1 12-12h871a12 12 0 0 1 12 12v18H0z" fill="#161b22"/>
+<circle cx="22" cy="15" r="5.5" fill="#ff5f56"/>
+<circle cx="40" cy="15" r="5.5" fill="#ffbd2e"/>
+<circle cx="58" cy="15" r="5.5" fill="#27c93f"/>
+<text x="448" y="19.5" text-anchor="middle" font-family='"SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace' font-size="11.5" fill="#8b949e">Main menu</text>
+<rect x="0.5" y="0.5" width="894" height="618" rx="12" fill="none" stroke="#30363d" stroke-width="1"/>
+<text x="22.0" y="56.5" fill="#56d4dd" font-weight="700" xml:space="preserve"> Mac Crap Cleaner </text>
+<text x="599.6" y="56.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">main menu   free 53.0 GB / 500.0 GB </text>
+<text x="22.0" y="73.5" fill="#39c5cf" font-weight="400" xml:space="preserve">────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="37.2" y="90.5" fill="#56d4dd" font-weight="400" xml:space="preserve">  ███╗   ███╗  █████╗  ██████╗  ██████╗  ██████╗</text>
+<text x="576.8" y="90.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">MacBookAir10,1  •  macOS 15.1 (24B83)</text>
+<text x="37.2" y="107.5" fill="#56d4dd" font-weight="400" xml:space="preserve">  ████╗ ████║ ██╔══██╗ ██╔════╝ ██╔════╝ ██╔════╝</text>
+<text x="478.0" y="107.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">Apple M2  •  cores: 8  •  RAM: 16.0 GB, free 6.0 GB</text>
+<text x="37.2" y="124.5" fill="#39c5cf" font-weight="400" xml:space="preserve">  ██╔████╔██║ ███████║ ██║      ██║      ██║</text>
+<text x="440.0" y="124.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">host: MacBook-Air.local  •  air  •  uptime: 1 d 2 h</text>
+<text x="37.2" y="141.5" fill="#39c5cf" font-weight="400" xml:space="preserve">  ██║╚██╔╝██║ ██╔══██║ ██║      ██║      ██║</text>
+<text x="576.8" y="141.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">/: free 53.0 GB of 500.0 GB (11%)</text>
+<text x="37.2" y="158.5" fill="#39c5cf" font-weight="400" xml:space="preserve">  ██║ ╚═╝ ██║ ██║  ██║ ╚██████╗ ╚██████╗ ╚██████╗</text>
+<text x="569.2" y="158.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">Homebrew  •  Xcode CLT  •  Python 3.9.6</text>
+<text x="37.2" y="175.5" fill="#39c5cf" font-weight="400" xml:space="preserve">  ╚═╝     ╚═╝ ╚═╝  ╚═╝  ╚═════╝  ╚═════╝  ╚═════╝</text>
+<text x="37.2" y="192.5" fill="#d29922" font-weight="700" xml:space="preserve">Mac Crap Cleaner - Less crap. Zero subscriptions. No bullshit.</text>
+<text x="37.2" y="226.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">Disk: </text>
+<text x="82.8" y="226.5" fill="#d29922" font-weight="400" xml:space="preserve">█████████████████████████████████████████</text>
+<text x="394.4" y="226.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">░░░░░</text>
+<text x="432.4" y="226.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">  89% used</text>
+<rect x="37.2" y="248.0" width="30.4" height="17.0" fill="#1f6feb" rx="2"/>
+<text x="37.2" y="260.5" fill="#ffffff" font-weight="400" xml:space="preserve">▸1  </text>
+<rect x="67.6" y="248.0" width="152.0" height="17.0" fill="#1f6feb" rx="2"/>
+<text x="67.6" y="260.5" fill="#ffffff" font-weight="700" xml:space="preserve">Cache &amp; junk cleanup</text>
+<text x="440.0" y="260.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">system and user caches, logs, crash reports</text>
+<text x="22.0" y="277.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   2  </text>
+<text x="67.6" y="277.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Deep junk scan</text>
+<text x="440.0" y="277.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">.DS_Store, __pycache__, logs, crash dumps, installers</text>
+<text x="22.0" y="294.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   3  </text>
+<text x="67.6" y="294.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Leftovers of uninstalled apps</text>
+<text x="440.0" y="294.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">orphans in Application Support, Caches, Preferences…</text>
+<text x="22.0" y="311.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   4  </text>
+<text x="67.6" y="311.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Startup items</text>
+<text x="440.0" y="311.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">LaunchAgents/LaunchDaemons and login items</text>
+<text x="22.0" y="328.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   5  </text>
+<text x="67.6" y="328.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">System settings</text>
+<text x="440.0" y="328.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">Finder, Dock, screenshots, privacy (reversible)</text>
+<text x="22.0" y="345.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   6  </text>
+<text x="67.6" y="345.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Disk analysis</text>
+<text x="440.0" y="345.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">what takes space: folders and large files</text>
+<text x="22.0" y="362.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   7  </text>
+<text x="67.6" y="362.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Log &amp; undo</text>
+<text x="440.0" y="362.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">what was done in this and previous sessions</text>
+<text x="22.0" y="379.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   8  </text>
+<text x="67.6" y="379.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Help</text>
+<text x="440.0" y="379.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">hotkeys and safety rules</text>
+<text x="22.0" y="396.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   9  </text>
+<text x="67.6" y="396.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Scheduled cleanup</text>
+<text x="440.0" y="396.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">launchd agent: weekly cleanup without opening a termi…</text>
+<text x="22.0" y="413.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   0  </text>
+<text x="67.6" y="413.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Extended cleanup</text>
+<text x="440.0" y="413.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">downloads, temp files, iOS backups, duplicates…</text>
+<text x="22.0" y="430.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   a  </text>
+<text x="67.6" y="430.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Project artifacts</text>
+<text x="440.0" y="430.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">node_modules, target, build, git worktrees</text>
+<text x="22.0" y="447.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   u  </text>
+<text x="67.6" y="447.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Uninstall apps</text>
+<text x="440.0" y="447.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">the app plus its caches, settings, containers</text>
+<text x="22.0" y="464.5" fill="#c9d1d9" font-weight="400" xml:space="preserve">   m  </text>
+<text x="67.6" y="464.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">Maintenance</text>
+<text x="440.0" y="464.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">DNS, purge, LaunchServices, snapshots</text>
+<text x="22.0" y="481.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">├─</text>
+<text x="37.2" y="481.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">  Tip  </text>
+<text x="90.4" y="481.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">──────────────────────────────────────────────────────────────────────────────────────────────────────┤</text>
+<text x="37.2" y="498.5" fill="#39c5cf" font-weight="400" xml:space="preserve">• </text>
+<text x="52.4" y="498.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">The “Leftovers” screen usually frees the most space after caches.</text>
+<text x="37.2" y="515.5" fill="#39c5cf" font-weight="400" xml:space="preserve">• </text>
+<text x="52.4" y="515.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">In startup items look for “⚠ broken” — the app is gone but the entry still loads.</text>
+<text x="37.2" y="532.5" fill="#39c5cf" font-weight="400" xml:space="preserve">• </text>
+<text x="52.4" y="532.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">Before applying settings en masse press “x” — it exports all defaults to a backup.</text>
+<text x="37.2" y="549.5" fill="#39c5cf" font-weight="400" xml:space="preserve">• </text>
+<text x="52.4" y="549.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">The aggressive profile cleans browser caches — quit browsers first or some files stay.</text>
+<text x="22.0" y="566.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="22.0" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">↑↓</text>
+<text x="44.8" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">select</text>
+<text x="105.6" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">ENTER</text>
+<text x="151.2" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">open</text>
+<text x="196.8" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">S</text>
+<text x="212.0" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">снапшоты</text>
+<text x="288.0" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">I</text>
+<text x="303.2" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">system</text>
+<text x="364.0" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">P</text>
+<text x="379.2" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">доступ</text>
+<text x="440.0" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">G</text>
+<text x="455.2" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">все права</text>
+<text x="538.8" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">L</text>
+<text x="554.0" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">language</text>
+<text x="630.0" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">ESC</text>
+<text x="660.4" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">back</text>
+<text x="706.0" y="600.5" fill="#c9d1d9" font-weight="700" xml:space="preserve">?</text>
+<text x="721.2" y="600.5" fill="#c9d1d9" font-weight="400" opacity="0.62" xml:space="preserve">help</text>
+</svg>

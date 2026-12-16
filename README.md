@@ -1,24 +1,85 @@
 <div align="center">
 
+<img src="docs/assets/icon.png" alt="Mac Crap Cleaner" width="128">
+
 # 🧹 Mac Crap Cleaner (MacCC)
 
 **Less crap. Zero subscriptions. No bullshit.**
 
-[![GitHub release](https://img.shields.io/github/v/release/dan1lazz/mac-crap-cleaner?display_name=tag)](https://github.com/dan1lazz/mac-crap-cleaner/releases)
+[![GitHub release](https://img.shields.io/github/v/release/dan1lazz/mac-crap-cleaner?display_name=tag&sort=semver)](https://github.com/dan1lazz/mac-crap-cleaner/releases)
+[![Downloads](https://img.shields.io/github/downloads/dan1lazz/mac-crap-cleaner/total)](https://github.com/dan1lazz/mac-crap-cleaner/releases)
 [![macOS 11+](https://img.shields.io/badge/macOS-11%2B-000000?logo=apple&logoColor=white)](#macos-version-compatibility)
 [![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white)](#quick-start)
 [![dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen)](#quick-start)
+[![tests: 430](https://img.shields.io/badge/tests-430%20✓-brightgreen)](#development-and-tests)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 ### 🌐 &nbsp;**English**&nbsp; · &nbsp;[Русский](README_RU.md)
 
-**[⬇️ Download the app](https://github.com/dan1lazz/mac-crap-cleaner/releases/latest)** — unzip, double-click, done. No Terminal commands, no `python3` needed.
+**[⬇️ Download the app](https://github.com/dan1lazz/mac-crap-cleaner/releases/latest)** — unzip, double-click, done.  
+No Terminal, no `python3`, no subscriptions, no telemetry.
 
 </div>
 
-A terminal-based maintenance tool for macOS with a text user interface: cache cleaning, detection of "orphans" left behind by removed apps, a deep scan for scattered junk, a startup items manager, and reversible system tweaks.
+---
 
-**One language: Python 3.8+, zero third-party dependencies.** Only the standard library is used (`pathlib`, `plistlib`, `argparse`, `termios`, `zipfile`). The interface is drawn with ANSI escape codes and `termios`, with no `curses` and no `pip install`.
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/main-menu-en.svg" alt="Mac Crap Cleaner main menu" width="100%"><br><sub><b>Main menu</b> — the whole system on one screen</sub></td>
+<td width="50%" align="center"><img src="docs/assets/extras-en.svg" alt="Extended cleanup" width="100%"><br><sub><b>Extended cleanup</b> — 9 categories, risky ones locked away</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/repo-en.svg" alt="Project artifacts" width="100%"><br><sub><b>Project artifacts</b> — node_modules, target, build, worktrees</sub></td>
+<td width="50%" align="center"><img src="docs/assets/uninstall-en.svg" alt="Uninstall apps" width="100%"><br><sub><b>Uninstall apps</b> — the app plus its data</sub></td>
+</tr>
+</table>
+
+## Why Mac Crap Cleaner
+
+| | MacCC | CleanMyMac | mac-cleaner-cli |
+|---|---|---|---|
+| Price | **free** | $39.95/year | free |
+| Open source | ✅ MIT | ❌ | ✅ |
+| Telemetry | ❌ none | ⚠ yes | ❌ none |
+| Dependencies | **0** (pure Python) | — | Node.js + 5 packages |
+| Interface | full TUI in the terminal | GUI | CLI |
+| Deletion | **Trash + journal + undo** | Trash | `rm -rf`, permanent |
+| Orphan hunt | ✅ 200+ apps, Electron/Tauri | ✅ | ❌ uninstaller only |
+| Startup items & tweaks | ✅ 45+ reversible | ✅ | ❌ |
+| APFS snapshots | ✅ | ❌ | ✅ |
+| Scripting & JSON API | ✅ | ❌ | ✅ |
+| Russian and English | ✅ | partially | English only |
+
+---
+
+**Mac Crap Cleaner (MacCC)** is a text-mode macOS maintenance tool: cache and junk
+cleanup, orphaned-file hunt, deep junk scan, app uninstaller, project artifact
+cleanup, startup manager, reversible system tweaks, APFS snapshots and scheduled
+auto-cleaning.
+
+**One language: Python 3.8+, zero third-party dependencies** (standard library
+only: `pathlib`, `plistlib`, `argparse`, `termios`, `zipfile`). The interface is
+drawn with ANSI escape codes and `termios`, with no `curses` and no `pip install`.
+**Everything deleted goes to the Trash by default** — reversible, with a journal
+and an undo command.
+
+## What's new in 2.3.0
+
+- 🗂 **Extended cleanup (9 categories):** `trash`, `temp-files`, `browser-cache`,
+  `downloads`, `ios-backups`, `mail-attachments`, `language-files`, `large-files`,
+  `duplicates`. Risky ones are hidden behind `--unsafe` / key `i`.
+- 🛠 **Project artifacts:** `node_modules`, `.next/.turbo`, Git-ignored
+  `coverage/dist/build/out`, Rust `target`, Go `bin/dist`, stale/orphaned git
+  worktrees — revalidated right before deletion.
+- 🗑 **Uninstaller:** the app plus Application Support, Preferences, Caches, Logs,
+  Containers, Group Containers, LaunchAgents.
+- 🔧 **Maintenance:** DNS, `purge`, LaunchServices.
+- 🤖 **Machine API:** `scan --json` / `clean --json` (version 1) for scripts and CI.
+- ⚙️ **Settings:** `~/.mac_tweaker/config.json` and `maccc config`.
+
+Full list in [CHANGELOG.md](CHANGELOG.md).
+
+---
 
 ```
 mac_tweaker/
@@ -43,6 +104,9 @@ mac_tweaker/
 │   ├── ui.py             # TUI engine (pure render functions)
 │   ├── app.py            # screens and the main loop
 │   └── cli.py            # subcommands for scripts and cron
+├── tools/
+│   ├── render_svg.py   # SVG screenshots of the TUI for README/Pages
+│   └── icon_src.png    # app icon source
 └── tests/
     ├── make_fake_home.sh # test bench: a fake macOS home tree
     ├── test_all.py       # 430 checks (logic + CLI + rendering)
@@ -133,16 +197,25 @@ Previews of both language versions: `dist/preview.html` and `dist/preview-en.htm
 
 ## Quick start
 
-### Option 0: the .app (no Terminal at all)
+### Option 0: the .app (one click, no Terminal)
 
-Download **`Mac-Crap-Cleaner-app.zip`** from the
-[latest release](https://github.com/dan1lazz/mac-crap-cleaner/releases/latest),
-unzip it and double-click **Mac Crap Cleaner.app** — it opens a ready-made
-Terminal window with the interface. If Gatekeeper objects to an unsigned app:
+1. Download **`Mac-Crap-Cleaner-app.zip`** from the
+   [latest release](https://github.com/dan1lazz/mac-crap-cleaner/releases/latest).
+2. Unzip it and drag **Mac Crap Cleaner.app** into Applications.
+3. Double-click — a ready 124×35 Terminal window opens with the interface.
+   Python is bundled inside, so no separate `python3` is needed.
+
+The app is ad-hoc signed (not notarized by Apple), so Gatekeeper may warn on
+first launch. Clear the quarantine flag:
 
 ```bash
+unzip -o Mac-Crap-Cleaner-app.zip -d /Applications/
 xattr -dr com.apple.quarantine "/Applications/Mac Crap Cleaner.app"
+open "/Applications/Mac Crap Cleaner.app"
 ```
+
+> **Only 90 seconds?** Open the `.app`, press `1` → `s` to see how much can be
+> freed. Nothing is deleted until you press `x` and confirm.
 
 ### Option 1: single file
 
@@ -170,7 +243,7 @@ echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 maccc
 ```
 
-To verify the install, run `maccc --version`. Expected output: `maccc 2.2.1`.
+To verify the install, run `maccc --version`. Expected output: `maccc 2.3.0`.
 
 ---
 
@@ -178,29 +251,10 @@ To verify the install, run `maccc --version`. Expected output: `maccc 2.2.1`.
 
 Running without arguments opens a full-screen TUI in your terminal:
 
-```
- Mac Crap Cleaner                                        main menu   free 41.2 GB / 465.7 GB
-────────────────────────────────────────────────────────────────────────────────────────────────────
-    ███╗   ███╗ █████╗  ██████╗   ██████╗  ███╗   ███╗              MacBookAir10,1  •  macOS 15.1
-    ████╗ ████║██╔══██╗██╔════╝  ██╔════╝  ████╗ ████║   Apple M2  •  cores: 8  •  RAM: 16.0 GB
-    ██╔████╔██║███████║██║       ██║  ███╗ ██╔████╔██║   host: MacBook-Air.local  •  air
-    ██║╚██╔╝██║██╔══██║██║       ██║   ██║ ██║╚██╔╝██║        /: 41.2 GB free of 465.7 GB
-    ██║ ╚═╝ ██║██║  ██║╚██████╗  ╚██████╔╝ ██║ ╚═╝ ██║             Homebrew  •  Python 3.9.6
-    ╚═╝     ╚═╝╚═╝  ╚═╝ ╚═════╝   ╚═════╝  ╚═╝     ╚═╝
+<img src="docs/assets/main-menu-en.svg" alt="Mac Crap Cleaner main menu" width="100%">
 
-  Disk: ████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  91% used
-
-  ▸1  Cache and junk cleanup          system and user caches, logs, crash reports
-   2  Deep junk scan                   .DS_Store, __pycache__, logs, crash dumps, installers
-   3  Leftovers of removed apps        "orphans" in Application Support, Caches, Preferences...
-   4  Startup items                    LaunchAgents/LaunchDaemons and login items
-   5  System tweaks                    Finder, Dock, screenshots, privacy (reversible)
-   6  Disk analysis                    what takes up space: folders and large files
-   7  Journal and undo                 what was done in this and previous sessions
-   8  Help                             hotkeys and safety rules
-────────────────────────────────────────────────────────────────────────────────────────────────────
-Up/Down select  Enter open  i system info  Esc back  ? help
-```
+<sub>This is the main menu (dark theme). Every screen exists in Russian and English,
+adapts to the terminal width and survives resizing (`SIGWINCH`).</sub>
 
 Hotkeys:
 

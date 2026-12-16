@@ -1,32 +1,89 @@
 <div align="center">
 
+<img src="docs/assets/icon.png" alt="Mac Crap Cleaner" width="128">
+
 # 🧹 Mac Crap Cleaner (MacCC)
 
 **Less crap. Zero subscriptions. No bullshit.**
 
-[![GitHub release](https://img.shields.io/github/v/release/dan1lazz/mac-crap-cleaner?display_name=tag)](https://github.com/dan1lazz/mac-crap-cleaner/releases)
+[![GitHub release](https://img.shields.io/github/v/release/dan1lazz/mac-crap-cleaner?display_name=tag&sort=semver)](https://github.com/dan1lazz/mac-crap-cleaner/releases)
+[![Downloads](https://img.shields.io/github/downloads/dan1lazz/mac-crap-cleaner/total)](https://github.com/dan1lazz/mac-crap-cleaner/releases)
 [![macOS 11+](https://img.shields.io/badge/macOS-11%2B-000000?logo=apple&logoColor=white)](#совместимость-с-версиями-macos)
 [![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-3776AB?logo=python&logoColor=white)](#быстрый-старт)
 [![зависимости: 0](https://img.shields.io/badge/зависимости-0-brightgreen)](#быстрый-старт)
+[![тесты: 430](https://img.shields.io/badge/тесты-430%20✓-brightgreen)](#разработка-и-тесты)
 [![лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-green)](LICENSE)
 
 ### 🌐 &nbsp;[English](README.md)&nbsp; · &nbsp;**Русский**
 
-**[⬇️ Скачать приложение](https://github.com/dan1lazz/mac-crap-cleaner/releases/latest)** — распаковать, двойной клик, готово. Без Терминала и без `python3`.
+**[⬇️ Скачать приложение](https://github.com/dan1lazz/mac-crap-cleaner/releases/latest)** — распаковать, двойной клик, готово.  
+Без Терминала, без `python3`, без подписок и телеметрии.
 
 </div>
 
-Псевдографический инструмент обслуживания macOS в терминале: очистка кэшей,
-поиск «сирот» от удалённых программ, глубокий скан раскиданного хлама,
-менеджер автозагрузки и обратимые настройки системы.
+---
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/main-menu.svg" alt="Главное меню Mac Crap Cleaner" width="100%"><br><sub><b>Главное меню</b> — вся система на одном экране</sub></td>
+<td width="50%" align="center"><img src="docs/assets/extras.svg" alt="Расширенная очистка" width="100%"><br><sub><b>Расширенная очистка</b> — 9 категорий, рискованные под замком</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/assets/repo.svg" alt="Артефакты проектов" width="100%"><br><sub><b>Артефакты проектов</b> — node_modules, target, build, worktrees</sub></td>
+<td width="50%" align="center"><img src="docs/assets/uninstall.svg" alt="Удаление приложений" width="100%"><br><sub><b>Удаление приложений</b> — приложение + его данные</sub></td>
+</tr>
+</table>
+
+## Почему Mac Crap Cleaner
+
+| | MacCC | CleanMyMac | mac-cleaner-cli |
+|---|---|---|---|
+| Цена | **бесплатно** | $39.95/год | бесплатно |
+| Открытый исходный код | ✅ MIT | ❌ | ✅ |
+| Телеметрия | ❌ нет | ⚠ да | ❌ нет |
+| Зависимости | **0** (чистый Python) | — | Node.js + 5 пакетов |
+| Интерфейс | полноценный TUI в терминале | GUI | CLI |
+| Удаление | **в Корзину + журнал + отмена** | корзина | `rm -rf` навсегда |
+| Поиск «сирот» | ✅ 200+ приложений, Electron/Tauri | ✅ | ❌ только удаление приложений |
+| Автозагрузка и твики | ✅ 45+ обратимых | ✅ | ❌ |
+| APFS-снапшоты | ✅ | ❌ | ✅ |
+| Скрипты и JSON API | ✅ | ❌ | ✅ |
+| Русский и английский | ✅ | частично | только английский |
+
+---
+
+**Mac Crap Cleaner (MacCC)** — псевдографический инструмент обслуживания macOS:
+очистка кэшей и мусора, поиск остатков удалённых программ, глубокий скан
+раскиданного хлама, деинсталлятор, артефакты проектов, менеджер автозагрузки,
+обратимые настройки, APFS-снапшоты и автоочистка по расписанию.
 
 **Один язык — Python 3.8+, ноль сторонних зависимостей** (только стандартная
 библиотека: `pathlib`, `plistlib`, `argparse`, `termios`, `zipfile`).
 Псевдографика нарисована на ANSI-escape + `termios`, без `curses` и без `pip install`.
+**Всё удаляемое по умолчанию попадает в Корзину** — действие обратимо, журнал
+и команда «отменить» прилагаются.
+
+## Что нового в 2.3.0
+
+- 🗂 **Расширенная очистка (9 категорий):** `trash`, `temp-files`, `browser-cache`,
+  `downloads`, `ios-backups`, `mail-attachments`, `language-files`, `large-files`,
+  `duplicates`. Рискованные скрыты за `--unsafe` / клавишей `i`.
+- 🛠 **Артефакты проектов:** `node_modules`, `.next/.turbo`, Git-ignored
+  `coverage/dist/build/out`, Rust `target`, Go `bin/dist`, старые/осиротевшие
+  git worktrees — с перепроверкой прямо перед удалением.
+- 🗑 **Деинсталлятор:** приложение + Application Support, Preferences, Caches,
+  Logs, Containers, Group Containers, LaunchAgents.
+- 🔧 **Обслуживание:** DNS, `purge`, LaunchServices.
+- 🤖 **Машинный API:** `scan --json` / `clean --json` (version 1) для скриптов и CI.
+- ⚙️ **Настройки:** `~/.mac_tweaker/config.json` и `maccc config`.
+
+Полный список — в [CHANGELOG.md](CHANGELOG.md).
+
+---
 
 ```
-mac_tweaker/
-├── maccc.py              # точка входа (TUI + CLI)
+mac_cc/
+├── maccc.py                    # точка входа (TUI + CLI)
 ├── build_bundle.py             # сборка в один файл dist/maccc_bundle.py
 ├── mactweaker/
 │   ├── __init__.py
@@ -47,6 +104,9 @@ mac_tweaker/
 │   ├── ui.py                   # движок псевдографики (чистые функции рендера)
 │   ├── app.py                  # экраны и главный цикл
 │   └── cli.py                  # субкоманды для скриптов и cron
+├── tools/
+│   ├── render_svg.py           # SVG-скриншоты экранов для README/Pages
+│   └── icon_src.png            # исходник иконки приложения
 └── tests/
     ├── make_fake_home.sh       # стенд: фейковое «маковское» дерево
     ├── test_all.py             # 430 проверок (логика + CLI + рендер)
@@ -134,20 +194,29 @@ Select [1/2]:
 
 ## Быстрый старт
 
-### Вариант 0 — приложение .app (вообще без Терминала)
+### Вариант 0 — приложение .app (один клик, без Терминала)
 
-Скачайте **`Mac-Crap-Cleaner-app.zip`** из
-[последнего релиза](https://github.com/dan1lazz/mac-crap-cleaner/releases/latest),
-распакуйте и дважды кликните **Mac Crap Cleaner.app** — откроется готовое окно
-Терминала с интерфейсом. Если Gatekeeper ругнётся на неподписанное приложение:
+1. Скачайте **`Mac-Crap-Cleaner-app.zip`** из
+   [последнего релиза](https://github.com/dan1lazz/mac-crap-cleaner/releases/latest).
+2. Распакуйте и перетащите **Mac Crap Cleaner.app** в «Программы».
+3. Двойной клик — откроется готовое окно Терминала с интерфейсом (124×35,
+   шрифт Menlo). Python уже встроен в бандл, отдельный `python3` не нужен.
+
+Приложение подписано ad-hoc (не заверено Apple), поэтому при первом запуске
+Gatekeeper может предупредить. Снять карантин:
 
 ```bash
+unzip -o Mac-Crap-Cleaner-app.zip -d /Applications/
 xattr -dr com.apple.quarantine "/Applications/Mac Crap Cleaner.app"
+open "/Applications/Mac Crap Cleaner.app"
 ```
+
+> **Нужно 90 секунд?** Откройте `.app`, нажмите `1` → `s` — увидите, сколько
+> можно освободить. Ничего не удалится, пока не нажмёте `x` и не подтвердите.
 
 ### Вариант 1 — один файл
 
-Скачайте **`dist/maccc_bundle.py`** (176 КБ, все модули внутри) и запустите:
+Скачайте **`maccc_bundle.py`** (238 КБ, все модули внутри) и запустите:
 
 ```bash
 chmod +x maccc_bundle.py
@@ -171,7 +240,7 @@ echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 maccc
 ```
 
-Проверка: `maccc --version` → `maccc 2.2.1`.
+Проверка: `maccc --version` → `maccc 2.3.0`.
 
 ---
 
@@ -179,29 +248,10 @@ maccc
 
 Запуск без аргументов открывает TUI на весь экран терминала:
 
-```
- Mac Crap Cleaner                                        главное меню   свободно 41.2 ГБ / 465.7 ГБ
-────────────────────────────────────────────────────────────────────────────────────────────────────
-    ███╗   ███╗ █████╗  ██████╗   ██████╗  ███╗   ███╗              MacBookAir10,1  •  macOS 15.1
-    ████╗ ████║██╔══██╗██╔════╝  ██╔════╝  ████╗ ████║   Apple M2  •  ядер: 8  •  RAM: 16.0 ГБ
-    ██╔████╔██║███████║██║       ██║  ███╗ ██╔████╔██║   хост: MacBook-Air.local  •  air
-    ██║╚██╔╝██║██╔══██║██║       ██║   ██║ ██║╚██╔╝██║        /: свободно 41.2 ГБ из 465.7 ГБ
-    ██║ ╚═╝ ██║██║  ██║╚██████╗  ╚██████╔╝ ██║ ╚═╝ ██║             Homebrew  •  Python 3.9.6
-    ╚═╝     ╚═╝╚═╝  ╚═╝ ╚═════╝   ╚═════╝  ╚═╝     ╚═╝
+<img src="docs/assets/main-menu.svg" alt="Главное меню Mac Crap Cleaner" width="100%">
 
-  Диск: ████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  91% занято
-
-  ▸1  Очистка кэшей и мусора          системные и пользовательские кэши, логи, crash-отчёты
-   2  Глубокий скан хлама             .DS_Store, __pycache__, логи, краш-дампы, установщики
-   3  Остатки удалённых программ      «сироты» в Application Support, Caches, Preferences…
-   4  Автозагрузка                    LaunchAgents/LaunchDaemons и элементы входа
-   5  Настройки системы               Finder, Dock, скриншоты, приватность (обратимо)
-   6  Анализ диска                    что занимает место: каталоги и крупные файлы
-   7  Журнал и откат                  что сделано в этой и прошлых сессиях
-   8  Справка                         горячие клавиши и правила безопасности
-────────────────────────────────────────────────────────────────────────────────────────────────────
-↑↓ выбор  Enter открыть  i о системе  Esc назад  ? справка
-```
+<sub>Так выглядит главное меню (тёмная тема). Все экраны — на русском и английском,
+адаптируются к ширине терминала и переживают ресайз (`SIGWINCH`).</sub>
 
 ### Горячие клавиши
 
@@ -218,10 +268,10 @@ maccc
 | `u` | откатить удаление (вернуть из Корзины) |
 | `i` `p` `Tab` `o` | фильтры, профиль, режим удаления |
 | `?` `F1` | справка |
+| `Esc` `q` | назад / выход |
 
 Подсказки клавиш внизу экрана и колонка клавиш в справке набраны КАПСОМ;
 регистр нажатия не важен (`S` и `s` — одна клавиша).
-| `Esc` `q` | назад / выход |
 
 Интерфейс адаптируется к ширине терминала, переживает ресайз окна (`SIGWINCH`),
 а при `--ascii` или в терминале без UTF-8 переходит на чистую ASCII-псевдографику.
