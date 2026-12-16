@@ -38,13 +38,19 @@ mac_tweaker/
 │   ├── startup.py              # LaunchAgents / LaunchDaemons / Login Items / BTM
 │   ├── schedule.py             # launchd-агент еженедельной автоочистки
 │   ├── tweaks.py               # настройки через defaults (обратимо, с гейтингом по версии)
+│   ├── extras.py               # расширенные категории: temp, downloads, iOS-бэкапы,
+│   │                           #   Mail, локализации, крупные файлы, дубликаты
+│   ├── reposcan.py             # артефакты проектов: node_modules, target, build, worktrees
+│   ├── uninstall.py            # деинсталлятор: приложение + связанные данные
+│   ├── config.py               # настройки ~/.mac_tweaker/config.json
+│   ├── maintenance.py          # DNS, purge, LaunchServices
 │   ├── ui.py                   # движок псевдографики (чистые функции рендера)
 │   ├── app.py                  # экраны и главный цикл
 │   └── cli.py                  # субкоманды для скриптов и cron
 └── tests/
     ├── make_fake_home.sh       # стенд: фейковое «маковское» дерево
-    ├── test_all.py             # 346 проверок (логика + CLI + рендер)
-    ├── test_tui_pty.py         # 27 проверок: TUI в настоящем pty
+    ├── test_all.py             # 430 проверок (логика + CLI + рендер)
+    ├── test_tui_pty.py         # 30 проверок: TUI в настоящем pty
     └── render_preview.py       # рендер экранов в текст/HTML
 ```
 
@@ -367,6 +373,58 @@ Finder, Скриншоты, Dock, Интерфейс, Безопасность, 
 `~/.mac_tweaker/scheduled.log`. `w`/`h`/`p` — день, час и профиль;
 `Enter` — установить агент, `d` — удалить.
 
+### 10. Расширенная очистка (клавиша `0`)
+
+Отдельные тематические категории, включаются только явно:
+
+| Категория | Риск | Что чистит |
+|---|---|---|
+| `trash` | safe | содержимое `~/.Trash` (удаляется навсегда) |
+| `temp-files` | safe | `/tmp` и `/private/var/folders/*/*/T` старше 24 ч |
+| `browser-cache` | moderate | Chrome, Safari, Firefox, Arc |
+| `downloads` | risky | файлы в `~/Downloads` старше 30 дней |
+| `ios-backups` | risky | бэкапы iPhone/iPad в `MobileSync/Backup` |
+| `mail-attachments` | risky | вложения Mail |
+| `language-files` | risky | неиспользуемые `.lproj` внутри `.app` (ломает подпись!) |
+| `large-files` | risky | файлы больше порога в Downloads/Documents/Desktop |
+| `duplicates` | risky | одинаковые файлы; остаётся самая свежая копия |
+
+Рискованные по умолчанию скрыты: клавиша `i` показывает их (в CLI — `--unsafe`).
+`Tab` переключает режим «в Корзину ↔ жёстко».
+
+### 11. Артефакты проектов (клавиша `a`)
+
+Ищет то, что можно пересобрать: `node_modules` старше 30 дней, `.next/.turbo/.parcel-cache`, игнорируемые Git `coverage/dist/build/out`, Rust `target`, Go `bin/dist` (opt-in), старые и осиротевшие git worktrees. Каждый кандидат перепроверяется перед удалением (маркер, Git-ignore, отсутствие вложенного `.git`).
+
+### 12. Удаление приложений (клавиша `u`)
+
+Удаляет приложение вместе с данными: `Application Support`, `Preferences`, `Caches`, `Logs`, `Saved Application State`, `WebKit`, `HTTPStorages`, `Containers`, `Group Containers`, `Application Scripts`, `LaunchAgents`, ссылающиеся на `.app`. Клавиша `f` показывает связанные файлы.
+
+### 13. Обслуживание (клавиша `m`)
+
+Сброс кэша DNS, `purge` (изменяемое место), пересборка базы LaunchServices, удаление локальных снапшотов Time Machine.
+
+## Машинный API (JSON)
+
+```bash
+maccc scan --json --all              # все безопасные категории + кэш-профиль
+maccc scan --json -c trash,downloads --unsafe --verbose
+maccc clean --json --all --dry-run   # план без изменений
+maccc clean --json --all --yes       # реальная очистка (в Корзину)
+```
+
+`clean --json` требует `--all` или `--categories`, а для реального удаления ещё и `--yes`; dry-run подтверждения не требует. Формат: `version: 1`, `sizeBasis: "estimated-logical-bytes"`, статусы `deleted | trashed | would-delete | rejected | skipped`, отдельные счётчики фактических и ожидаемых байт.
+
+## Настройки `~/.mac_tweaker/config.json`
+
+```bash
+maccc config --init                  # создать со стартовыми значениями
+maccc config --show
+maccc config --set downloadsDaysOld=45
+```
+
+Ключи: `downloadsDaysOld`, `largeFilesMinSizeMb`, `duplicatesMinSizeMb`, `tempFilesMinAgeHours`, `nodeModulesDaysOld`, `projectScanMaxDepth`, `excludePaths`, `includeEcosystems`, `extraPaths`, `defaultCategories`, `excludeCategories` — с проверкой диапазонов.
+
 ---
 
 ## CLI-режим (для cron, ssh и скриптов)
@@ -428,6 +486,33 @@ python3 maccc.py schedule uninstall -y
 # опасные цели (веса ИИ-моделей, диски Docker/OrbStack) по умолчанию
 # пропускаются; включаются явным флагом:
 python3 maccc.py clean --profile dev --dangerous -y
+
+# расширенные категории и машинный JSON
+python3 maccc.py categories
+python3 maccc.py scan  --json --all
+python3 maccc.py scan  --json -c trash,downloads --unsafe --verbose
+python3 maccc.py clean --json --all --dry-run
+python3 maccc.py clean --json --all --yes
+
+# артефакты проектов
+python3 maccc.py repo --json
+python3 maccc.py repo -c node-modules --root ~/dev
+python3 maccc.py repo --clean --dry-run -y
+
+# удаление приложений
+python3 maccc.py uninstall
+python3 maccc.py uninstall --app telegram --dry-run -v
+python3 maccc.py uninstall --app telegram --yes
+
+# обслуживание (DNS, purge, LaunchServices, снапшоты)
+python3 maccc.py maintenance --dns
+python3 maccc.py maintenance --purgeable --launchservices
+python3 maccc.py maintenance --timemachine --dry-run
+
+# настройки
+python3 maccc.py config --init
+python3 maccc.py config --show
+python3 maccc.py config --set downloadsDaysOld=45
 ```
 
 Без TTY (пайп, cron) автоматически включается текстовое меню вместо псевдографики.
@@ -493,7 +578,7 @@ for p in ("/tmp/fake_mac/home/Library/Application Support/RemovedApp",
     os.path.exists(p) and os.utime(p, (old, old))
 PY
 
-# 3. прогнать 346 проверок
+# 3. прогнать 430 проверок
 HOME=/tmp/fake_mac/home \
 MACTWEAKER_HOME=/tmp/fake_mac/home \
 MACTWEAKER_SYSROOT=/tmp/fake_mac/sys \
@@ -508,7 +593,7 @@ open /tmp/preview/preview.html
 # 5. собрать single-file bundle
 python3 build_bundle.py && python3 dist/maccc_bundle.py --version
 
-# 6. прогнать TUI в настоящем псевдотерминале (27 проверок)
+# 6. прогнать TUI в настоящем псевдотерминале (30 проверок)
 chmod -R a+rwX /tmp/fake_mac
 HOME=/tmp/fake_mac/home MACTWEAKER_HOME=/tmp/fake_mac/home \
 MACTWEAKER_SYSROOT=/tmp/fake_mac/sys \

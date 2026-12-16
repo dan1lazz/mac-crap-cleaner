@@ -16,12 +16,14 @@ mactweaker.cli — субкоманды для работы без псевдо�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
-from . import junk, leftovers, osprofile, schedule, startup, system, tweaks
+from . import (config, extras, junk, leftovers, maintenance, osprofile, schedule,
+               startup, system, tweaks)
 from .i18n import resolve_lang, tr
 from .safety import (Deleter, Journal, Paths, ago, human, is_root,
                      permission_warnings, reset_denied, run, safe_exists,
@@ -87,6 +89,306 @@ def _deleter(paths: Paths, args, hard: bool = False) -> Deleter:
     return Deleter(paths, mode=mode, use_sudo=use_sudo, journal=Journal(paths))
 
 
+def _cfg(paths: Paths, args) -> dict:
+    """Настройки из ~/.mac_tweaker/config.json (с валидацией)."""
+    cfg = config.load(paths)
+    config.validate(cfg)
+    return cfg
+
+
+def _excludes(args, cfg: dict) -> List[str]:
+    """Исключения: из конфига + --exclude из командной строки."""
+    out: List[str] = []
+    for e in list(cfg.get("excludePaths") or []) + \
+            list(getattr(args, "exclude", None) or []):
+        if isinstance(e, str) and e and e not in out:
+            out.append(e)
+    return out
+
+
+def _split_ids(values) -> List[str]:
+    """'a,b', ['a', 'b'] → ['a', 'b'] (порядок сохраняется, дубли убираются)."""
+    out: List[str] = []
+    for raw in values or []:
+        for part in str(raw).split(","):
+            part = part.strip().lower()
+            if part and part not in out:
+                out.append(part)
+    return out
+
+
+def _path_id(category: str, p) -> str:
+    return hashlib.sha1((str(category) + "\0" + str(p)).encode("utf-8")).hexdigest()[:16]
+
+
+def _emit_json(doc: dict) -> None:
+    print(json.dumps(doc, ensure_ascii=False, indent=2))
+
+
+def _scan_extras_doc(paths: Paths, cfg: dict, args,
+                     include_profile: bool = False) -> Tuple[dict, object]:
+    """Скан расширенных категорий + документ scan --json (version 1)."""
+    ids = _split_ids(getattr(args, "categories", None))
+    include_risky = bool(getattr(args, "unsafe", False))
+    if getattr(args, "all", False) or not ids:
+        chosen = None
+    else:
+        chosen = ids
+        include_risky = True        # явно названная категория показывается в scan
+    res = extras.scan_categories(
+        paths, ids=chosen, include_risky=include_risky, settings=cfg,
+        excludes=_excludes(args, cfg))
+    verbose = bool(getattr(args, "verbose", False))
+    grouped = extras.group_by_category(res.targets)
+    categories = []
+    for spec in extras.CATEGORIES:
+        items = grouped.get(spec.cid, [])
+        if not items:
+            continue
+        row = {
+            "id": spec.cid,
+            "name": spec.name,
+            "group": spec.group,
+            "safetyLevel": spec.risk,
+            "totalSize": sum(t.size for t in items),
+            "itemCount": len(items),
+        }
+        if verbose:
+            row["items"] = [{
+                "id": _path_id(spec.cid, t.path),
+                "path": str(t.path),
+                "size": t.size,
+                "files": t.files,
+                "newestEntryModifiedAt": int(t.mtime) if t.mtime else 0,
+            } for t in items]
+        categories.append(row)
+
+    # Кэш-профиль (basic/dev/aggressive): те же цели, что видит `maccc scan -p`.
+    # Включаем только когда пользователь не сузил категории явно: иначе
+    # `scan --json` молча игнорировал бы --profile.
+    if include_profile:
+        profile = getattr(args, "profile", "basic") or "basic"
+        tg = junk.scan_junk(paths, profile=profile,
+                            older_than_days=getattr(args, "older_than_days", None),
+                            include_dirs=getattr(args, "include_dir", None) or [],
+                            excludes=_excludes(args, cfg))
+        rows_by_cat: dict = {}
+        for t in tg:
+            r = rows_by_cat.setdefault(t.category, {
+                "id": "profile-" + str(len(rows_by_cat) + 1),
+                "name": tr(t.category), "group": tr("Кэш-профиль"),
+                "safetyLevel": "dangerous" if t.dangerous else "moderate",
+                "totalSize": 0, "itemCount": 0, "items": []})
+            r["totalSize"] += t.size
+            r["itemCount"] += 1
+            if verbose or t.kind == "command":
+                r["items"].append({
+                    "id": _path_id(t.category, t.name),
+                    "name": t.name,
+                    "path": str(t.paths[0]) if t.paths else "",
+                    "paths": [str(p) for p in t.paths[:50]],
+                    "size": t.size, "files": t.files,
+                    "dangerous": t.dangerous, "kind": t.kind,
+                    "command": list(t.command) if t.command else None,
+                })
+        for r in rows_by_cat.values():
+            r["name"] = f"{profile}: {r['name']}"
+            categories.append(r)
+
+    doc = {
+        "version": 1,
+        "warnings": [],
+        "skippedCategories": res.skipped,
+        "errors": res.errors,
+        "totalSize": sum(c["totalSize"] for c in categories),
+        "totalItems": sum(c["itemCount"] for c in categories),
+        "categories": categories,
+    }
+    return doc, res
+
+
+def _print_scan_extras(res, paths: Paths, th, limit: int = 12) -> None:
+    grouped = extras.group_by_category(res.targets)
+    for spec in extras.CATEGORIES:
+        items = grouped.get(spec.cid)
+        if not items:
+            continue
+        total = sum(t.size for t in items)
+        risk = {"safe": "", "moderate": tr("умеренный"),
+                "risky": "⚠ " + tr("рискованно")}.get(spec.risk, "")
+        head = f"{tr(spec.name)} — {len(items)}, {human(total)}"
+        if risk:
+            head += f"   [{risk}]"
+        _print_head(head, th)
+        for t in items[:limit]:
+            print(f"  {human(t.size).rjust(9)}  {t.label}")
+            print(th.dim + "             " + paths.short(t.path) + th.reset)
+        if len(items) > limit:
+            print(th.dim + tr("… ещё {n}").format(n=len(items) - limit) + th.reset)
+    if res.skipped:
+        for s in res.skipped:
+            print(th.dim + f"  {s.get('category', '?')}: {s.get('reason', '')}" + th.reset)
+    for e in res.errors:
+        print(th.red + f"  {e.get('category', '?')}: {e.get('error', '')}" + th.reset)
+
+
+def _cmd_scan_extras(args, paths: Paths, th) -> int:
+    cfg = _cfg(paths, args)
+    narrowed = bool(getattr(args, "categories", None))
+    doc, res = _scan_extras_doc(paths, cfg, args,
+                                include_profile=not narrowed)
+    if args.json:
+        _emit_json(doc)
+        return 0 if not res.errors else 1
+    _print_scan_extras(res, paths, th, limit=getattr(args, "limit", 12))
+    total = sum(t.size for t in res.targets)
+    _print_head(tr("ИТОГО найдено"), th)
+    print(f"  {th.bold}{human(total)}{th.reset} / {len(res.targets)}")
+    return 0 if not res.errors else 1
+
+
+def _outcome(t, status: str, reason: str = "", freed: int = 0) -> dict:
+    return {
+        "category": t.category,
+        "path": str(t.path),
+        "display": t.label,
+        "status": status,
+        "reason": reason,
+        "estimatedSize": t.size,
+        "freedSpace": freed,
+        "files": t.files,
+        "id": _path_id(t.category, t.path),
+    }
+
+
+def _clean_doc(args, selected, outcomes, freed: int, errors: List[dict],
+               skipped: List[dict]) -> dict:
+    by_cat: dict = {}
+    for o in outcomes:
+        row = by_cat.setdefault(o["category"], {
+            "category": o["category"], "cleanedItems": 0, "freedSpace": 0,
+            "outcomes": [], "errors": []})
+        row["outcomes"].append(o)
+        if o["status"] in ("deleted", "trashed"):
+            row["cleanedItems"] += 1
+            row["freedSpace"] += o["freedSpace"]
+        elif o["status"] == "skipped":
+            row["errors"].append({"path": o["path"], "error": o["reason"]})
+    cleaned = sum(1 for o in outcomes if o["status"] in ("deleted", "trashed"))
+    would = sum(1 for o in outcomes if o["status"] == "would-delete")
+    return {
+        "version": 1,
+        "dryRun": bool(args.dry_run),
+        "sizeBasis": "estimated-logical-bytes",
+        "trashMode": not args.hard,
+        "totalFreedSpace": freed,
+        "totalBackedUpSize": 0,
+        "totalCleanedItems": cleaned,
+        "totalErrors": len(errors),
+        "wouldFreeSpace": sum(t.size for t in selected) if args.dry_run else 0,
+        "wouldCleanItems": would,
+        "wouldBackUpSize": 0,
+        "errors": errors,
+        "warnings": [],
+        "skippedCategories": skipped,
+        "results": list(by_cat.values()),
+    }
+
+
+def _cmd_clean_extras(args, paths: Paths, th) -> int:
+    cfg = _cfg(paths, args)
+    json_mode = bool(args.json)
+    ids = _split_ids(getattr(args, "categories", None))
+    if getattr(args, "all", False):
+        ids = None
+    if json_mode and not ids and not getattr(args, "all", False):
+        _emit_json({"version": 1,
+                    "errors": [{"error":
+                                 "clean --json requires --all or --categories"}],
+                    "results": []})
+        print("clean --json requires --all or --categories", file=sys.stderr)
+        return 1
+    include_risky = bool(getattr(args, "unsafe", False)) or bool(ids)
+    res = extras.scan_categories(
+        paths, ids=ids or None, include_risky=include_risky, settings=cfg,
+        excludes=_excludes(args, cfg))
+    selected = [t for t in res.targets if not t.locked]
+    errors: List[dict] = list(res.errors)
+    if not selected:
+        if json_mode:
+            _emit_json(_clean_doc(args, [], [], 0, errors, res.skipped))
+        else:
+            _print_head(tr("Расширенная очистка"), th)
+            print("  " + tr("ничего не найдено"))
+            for s in res.skipped:
+                print(th.dim + f"  {s.get('category', '?')}: {s.get('reason', '')}" + th.reset)
+        return 0
+    total = sum(t.size for t in selected)
+    if json_mode and not args.dry_run and not args.yes:
+        _emit_json({"version": 1, "errors": [{"error": "--yes is required with --json"}],
+                    "results": []})
+        print("--yes is required for a real clean with --json", file=sys.stderr)
+        return 1
+    if not json_mode:
+        _print_head(tr("Будет очищено"), th)
+        for t in selected[:40]:
+            risk = (th.b_red + "⚠ " + th.reset) if t.risk == "risky" else ""
+            print(f"  {human(t.size).rjust(9)}  {risk}{t.label}")
+            print(th.dim + "             " + paths.short(t.path) + th.reset)
+        if len(selected) > 40:
+            print(th.dim + tr("… ещё {n}").format(n=len(selected) - 40) + th.reset)
+        print(f"\n  {tr('Итого')}: {th.bold}{human(total)}{th.reset}  "
+              f"({len(selected)})  {tr('Способ: ').strip().rstrip(':')}: "
+              f"{tr('жёсткое (rm)') if args.hard else tr('в Корзину')}"
+              f"{'  DRY-RUN' if args.dry_run else ''}")
+        if not _confirm(tr("Продолжить?"), args.yes):
+            print(tr("Отменено"))
+            return 1
+
+    mode = "dry" if args.dry_run else ("hard" if args.hard else "trash")
+    journal = Journal(paths)
+    use_sudo = bool(getattr(args, "sudo", False))
+    if use_sudo and not json_mode and not sudo_ok(non_interactive=True):
+        run(["sudo", "-v"], timeout=120)
+        use_sudo = sudo_ok(non_interactive=True)
+    deleter = Deleter(paths, mode=mode, use_sudo=use_sudo, journal=journal)
+    hard_deleter = deleter if mode in ("hard", "dry") else Deleter(
+        paths, mode="hard", use_sudo=use_sudo, journal=journal)
+
+    outcomes: List[dict] = []
+    freed = 0
+    for t in selected:
+        if not extras.revalidate(t, paths):
+            outcomes.append(_outcome(t, "rejected", "REVALIDATION_FAILED"))
+            continue
+        if args.dry_run:
+            outcomes.append(_outcome(t, "would-delete"))
+            continue
+        d = hard_deleter if t.kind == "trash-exit" else deleter
+        f, failed = d.delete([t.path])
+        if failed:
+            outcomes.append(_outcome(t, "skipped", "DELETE_FAILED"))
+            errors.append({"path": str(t.path), "error": "DELETE_FAILED"})
+            continue
+        freed += f
+        outcomes.append(_outcome(t, "deleted" if d.mode == "hard" else "trashed",
+                                 "", f))
+
+    journal.add("clean", tr("освобождено {size}").format(size=human(freed)),
+                {"categories": ids or ["all"], "hard": args.hard,
+                 "unsafe": include_risky})
+    if json_mode:
+        _emit_json(_clean_doc(args, selected, outcomes, freed, errors, res.skipped))
+        return 0 if not errors else 1
+    _print_head(tr("Готово"), th)
+    print(f"  {tr('освобождено: {size}').format(size=th.green + human(freed) + th.reset)}")
+    n_err = sum(1 for o in outcomes if o["status"] in ("skipped", "rejected"))
+    print(f"  {tr('ошибок: {n}').format(n=n_err)}")
+    if not args.hard and not args.dry_run and freed:
+        print("  " + tr("всё в Корзине — можно вернуть или очистить её"))
+    return 0 if not errors else 1
+
+
 # --------------------------------------------------------------------------- #
 #  команды
 # --------------------------------------------------------------------------- #
@@ -126,6 +428,10 @@ def cmd_info(args) -> int:
 def cmd_scan(args) -> int:
     paths = _get_paths(args)
     th = detect_theme(args.ascii, args.no_color)
+    if getattr(args, "json", False) or getattr(args, "categories", None) \
+            or getattr(args, "all", False):
+        reset_denied()
+        return _cmd_scan_extras(args, paths, th)
     reset_denied()
     targets = junk.scan_junk(paths, profile=args.profile,
                              older_than_days=args.older_than_days,
@@ -171,6 +477,10 @@ def cmd_scan(args) -> int:
 def cmd_clean(args) -> int:
     paths = _get_paths(args)
     th = detect_theme(args.ascii, args.no_color)
+    if getattr(args, "json", False) or getattr(args, "categories", None) \
+            or getattr(args, "all", False):
+        reset_denied()
+        return _cmd_clean_extras(args, paths, th)
     journal = Journal(paths)
     reset_denied()
     targets = junk.scan_junk(paths, profile=args.profile,
@@ -672,6 +982,276 @@ def cmd_undo(args) -> int:
     return 0
 
 
+def cmd_categories(args) -> int:
+    th = detect_theme(args.ascii, args.no_color)
+    rows = []
+    for spec in extras.CATEGORIES:
+        rows.append((spec.cid, spec.name, spec.group, spec.risk, spec.description))
+    from . import reposcan
+    for cid, meta in reposcan.REPO_CATEGORIES.items():
+        rows.append((cid, meta.get("label", cid), "Репозитории",
+                     meta.get("risk", "moderate"), meta.get("description", "")))
+    if args.json:
+        _emit_json({"version": 1, "categories": [
+            {"id": r[0], "name": r[1], "group": r[2], "safetyLevel": r[3],
+             "description": r[4]} for r in rows]})
+        return 0
+    cur = None
+    for cid, name, group, risk, desc in rows:
+        if group != cur:
+            cur = group
+            _print_head(tr(group), th)
+        badge = {"safe": th.green + "safe" + th.reset,
+                 "moderate": th.yellow + "moderate" + th.reset,
+                 "risky": th.b_red + "risky" + th.reset}.get(risk, risk)
+        print(f"  {cid:<22} {badge:<17} {tr(name)}")
+        print(th.dim + f"  {'':<22} {tr(desc)}" + th.reset)
+    return 0
+
+
+def cmd_config(args) -> int:
+    paths = _get_paths(args)
+    th = detect_theme(args.ascii, args.no_color)
+    if args.init:
+        ok, msg = config.init_config(paths, overwrite=bool(args.force))
+        print((th.green + "✓ " if ok else th.red + "✗ ") + th.reset + msg)
+        return 0 if ok else 1
+    cfg = config.load(paths)
+    if args.show or not args.set:
+        warnings = config.validate(cfg)
+        if args.json:
+            _emit_json({"config": cfg, "path": str(config.config_path(paths)),
+                        "warnings": warnings})
+            return 0
+        _print_head(tr("Настройки") + f": {config.config_path(paths)}", th)
+        for k in sorted(cfg):
+            if k == "lang":
+                continue
+            val = cfg[k]
+            print(f"  {k:<24} {json.dumps(val, ensure_ascii=False)}")
+        for w in warnings:
+            print(th.yellow + "  ! " + w + th.reset)
+        return 0
+    # --set key=value (повторяемый)
+    changed = 0
+    for raw in args.set:
+        if "=" not in raw:
+            print(th.red + f"  --set ожидает key=value: {raw}" + th.reset)
+            return 2
+        key, val = raw.split("=", 1)
+        key = key.strip()
+        if key not in config.DEFAULTS and key != "lang":
+            print(th.red + f"  неизвестный ключ: {key}" + th.reset)
+            return 2
+        try:
+            parsed = json.loads(val)
+        except ValueError:
+            parsed = val
+        if key in config.LIMITS:
+            try:
+                num = float(parsed)
+            except (TypeError, ValueError):
+                print(th.red + f"  {key}: нужно число" + th.reset)
+                return 2
+            lo, hi = config.LIMITS[key]
+            if not (lo <= num <= hi):
+                print(th.red + f"  {key}: {num} вне диапазона {lo}..{hi}" + th.reset)
+                return 2
+            parsed = int(num) if float(num).is_integer() and lo >= 1 else num
+        cfg[key] = parsed
+        changed += 1
+    ok = config.save(cfg, paths)
+    print((th.green + "✓ " if ok else th.red + "✗ ") + th.reset +
+          tr("сохранено изменений: {n}").format(n=changed))
+    return 0 if ok else 1
+
+
+def cmd_uninstall(args) -> int:
+    from . import uninstall
+    paths = _get_paths(args)
+    th = detect_theme(args.ascii, args.no_color)
+    apps = uninstall.list_apps(paths, include_system=bool(args.include_system))
+    if args.app:
+        apps = [a for a in apps
+                if any(pat.lower() in (a.name + " " + a.bundle_id + " "
+                                       + str(a.path)).lower()
+                       for pat in args.app)]
+    if args.json:
+        _emit_json({"version": 1, "apps": [{
+            "name": a.name, "bundleId": a.bundle_id, "path": str(a.path),
+            "size": a.size, "totalSize": a.total_size,
+            "related": [{"path": str(r.path), "kind": r.kind, "size": r.size}
+                        for r in a.related]} for a in apps]})
+        return 0
+    if not apps:
+        print("  " + tr("приложения не найдены"))
+        return 0
+    _print_head(tr("Приложения"), th)
+    for a in apps:
+        print(f"  {human(a.total_size).rjust(9)}  {a.name}  "
+              f"{th.dim}{a.bundle_id or '—'}{th.reset}")
+        if args.verbose:
+            print(th.dim + f"             {paths.short(a.path)} ({human(a.size)})" + th.reset)
+            for r in a.related:
+                print(th.dim + f"             + {r.kind:<12} {human(r.size).rjust(9)}  "
+                      f"{paths.short(r.path)}" + th.reset)
+    if args.dry_run or not args.app:
+        if not args.app:
+            print("\n  " + tr("Укажите --app <часть имени> для удаления."))
+        return 0
+    total = sum(a.total_size for a in apps)
+    if not _confirm(tr("Удалить приложений: {n} ({size})?").format(
+            n=len(apps), size=human(total)), args.yes):
+        print(tr("Отменено"))
+        return 1
+    deleter = _deleter(paths, args, hard=args.hard)
+    freed = 0
+    failed: List[Path] = []
+    for a in apps:
+        f, bad = uninstall.remove_app(a, deleter)
+        freed += f
+        failed.extend(bad)
+    print(f"  {tr('освобождено: {size}').format(size=human(freed))}   "
+          f"{tr('не удалось: {n}').format(n=len(failed))}")
+    for p in failed[:10]:
+        print(th.red + f"  ✗ {paths.short(p)}" + th.reset)
+    return 0 if not failed else 1
+
+
+def cmd_maintenance(args) -> int:
+    paths = _get_paths(args)
+    th = detect_theme(args.ascii, args.no_color)
+    do_snap = bool(args.timemachine)
+    if not any((args.dns, args.purgeable, args.launchservices, do_snap)):
+        _print_head(tr("Обслуживание"), th)
+        for row in maintenance.describe_tasks():
+            print(f"  --{row['id']:<16} {tr(row['name'])}")
+        return 0
+    results: List[Tuple[str, bool, str]] = []
+    if args.dns:
+        ok, msg = maintenance.flush_dns(dry_run=args.dry_run, use_sudo=args.sudo)
+        results.append(("dns", ok, msg))
+    if args.purgeable:
+        ok, msg = maintenance.purgeable(dry_run=args.dry_run, use_sudo=args.sudo)
+        results.append(("purgeable", ok, msg))
+    if args.launchservices:
+        ok, msg = maintenance.rebuild_services(dry_run=args.dry_run)
+        results.append(("launchservices", ok, msg))
+    if do_snap:
+        if not osprofile.snapshots_supported():
+            results.append(("timemachine", False, tr("доступно только на macOS")))
+        else:
+            dates = osprofile.list_local_snapshots(args.volume)
+            if not dates:
+                results.append(("timemachine", True, tr("локальных снапшотов нет")))
+            elif args.dry_run:
+                results.append(("timemachine", True,
+                                tr("будет удалено снапшотов: {n}").format(n=len(dates))))
+            else:
+                if not args.yes and not _confirm(
+                        tr("Удалить ВСЕ локальные снапшоты ({n})? Необратимо.")
+                        .format(n=len(dates)), False):
+                    results.append(("timemachine", False, tr("Отменено")))
+                else:
+                    use_sudo = bool(args.sudo)
+                    if use_sudo and not sudo_ok(non_interactive=True):
+                        run(["sudo", "-v"], timeout=120)
+                        use_sudo = sudo_ok(non_interactive=True)
+                    okc = errc = 0
+                    for d in dates:
+                        ok, _m = osprofile.delete_local_snapshot(d, use_sudo=use_sudo)
+                        okc += 1 if ok else 0
+                        errc += 0 if ok else 1
+                    results.append(("timemachine", errc == 0,
+                                    tr("удалено снапшотов: {ok} из {n}")
+                                    .format(ok=okc, n=len(dates))))
+    if args.json:
+        _emit_json({"version": 1, "results": [
+            {"task": t, "ok": ok, "message": m} for t, ok, m in results]})
+        return 0 if all(ok for _t, ok, _m in results) else 1
+    _print_head(tr("Обслуживание"), th)
+    for task, ok, msg in results:
+        mark = th.green + "✓ " if ok else th.red + "✗ "
+        print(f"  {mark}{th.reset}{task}: {msg}")
+    return 0 if all(ok for _t, ok, _m in results) else 1
+
+
+def cmd_repo(args) -> int:
+    from . import reposcan
+    paths = _get_paths(args)
+    th = detect_theme(args.ascii, args.no_color)
+    cfg = _cfg(paths, args)
+    cats = _split_ids(args.categories) or None
+    include_go = ("go" in (cfg.get("includeEcosystems") or [])
+                  or (cats and "go-artifacts" in cats))
+    roots: List[Path] = []
+    if args.root:
+        roots = [Path(r).expanduser() for r in args.root]
+    else:
+        roots = [p for p in config.project_roots(paths, cfg) if p.exists()]
+        if not roots:
+            roots = reposcan.default_roots(paths)
+    min_age = args.older_than_days
+    if min_age is None and cats is None:
+        min_age = float(cfg.get("nodeModulesDaysOld", 30))
+    items = reposcan.scan_repo_artifacts(
+        paths, categories=cats, roots=roots, min_age_days=min_age,
+        excludes=_excludes(args, cfg), include_go=include_go)
+    if args.json:
+        _emit_json({"version": 1, "roots": [str(r) for r in roots],
+                    "totalSize": sum(i.size for i in items),
+                    "totalItems": len(items),
+                    "categories": [{
+                        "id": cid, "name": meta.get("label", cid),
+                        "safetyLevel": meta.get("risk", "moderate"),
+                        "totalSize": sum(i.size for i in items if i.category == cid),
+                        "itemCount": sum(1 for i in items if i.category == cid),
+                        "items": [{"id": _path_id(cid, i.path),
+                                   "path": str(i.path), "size": i.size,
+                                   "files": i.files,
+                                   "newestEntryModifiedAt": int(i.mtime) if i.mtime else 0}
+                                  for i in items if i.category == cid]}
+                        for cid, meta in reposcan.REPO_CATEGORIES.items()]})
+        return 0
+    _print_head(tr("Артефакты репозиториев") + f": {', '.join(paths.short(r) for r in roots)}", th)
+    if not items:
+        print("  " + tr("ничего не найдено"))
+        return 0
+    for cid, meta in reposcan.REPO_CATEGORIES.items():
+        group = [i for i in items if i.category == cid]
+        if not group:
+            continue
+        total = sum(i.size for i in group)
+        risk = {"risky": " ⚠", "moderate": "", "safe": ""}.get(
+            meta.get("risk", ""), "")
+        _print_head(f"{tr(meta.get('label', cid))} — {len(group)}, {human(total)}{risk}", th)
+        for i in group[:args.limit]:
+            print(f"  {human(i.size).rjust(9)}  {paths.short(i.path)}")
+            print(th.dim + f"             {tr(i.label)}" + th.reset)
+        if len(group) > args.limit:
+            print(th.dim + tr("… ещё {n}").format(n=len(group) - args.limit) + th.reset)
+    total = sum(i.size for i in items)
+    _print_head(tr("ИТОГО найдено"), th)
+    print(f"  {th.bold}{human(total)}{th.reset} / {len(items)}")
+    if not args.clean:
+        return 0
+    to_delete = [i for i in items if i.risk != "risky"]
+    if not to_delete:
+        print("  " + tr("Нечего удалять (только рискованные; укажите категорию явно)."))
+        return 0
+    if not _confirm(tr("Удалить {n} объектов ({size}) {mode}?").format(
+            n=len(to_delete), size=human(sum(i.size for i in to_delete)),
+            mode=tr("жёсткое (rm)") if args.hard else tr("в Корзину")), args.yes):
+        print(tr("Отменено"))
+        return 1
+    deleter = _deleter(paths, args, hard=args.hard)
+    keep = [i for i in to_delete if reposcan.revalidate(i, paths)]
+    freed, failed = deleter.delete([i.path for i in keep])
+    print(f"  {tr('освобождено: {size}').format(size=human(freed))}   "
+          f"{tr('не удалось: {n}').format(n=len(failed))}")
+    return 0 if not failed else 1
+
+
 # --------------------------------------------------------------------------- #
 #  парсер
 # --------------------------------------------------------------------------- #
@@ -736,6 +1316,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--older-than-days", type=float, default=None)
     sp.add_argument("--include-dir", action="append", default=[])
     sp.add_argument("--report", help="сохранить JSON-отчёт")
+    sp.add_argument("-c", "--categories", action="append", default=[],
+                    help="расширенные категории через запятую (или несколько раз)")
+    sp.add_argument("--all", action="store_true",
+                    help="все расширенные категории (без рискованных)")
+    sp.add_argument("--unsafe", action="store_true",
+                    help="включить рискованные категории")
+    sp.add_argument("-v", "--verbose", action="store_true",
+                    help="показать отдельные пути в JSON/выводе")
+    sp.add_argument("--json", action="store_true",
+                    help="машинный JSON (version 1)")
+    sp.add_argument("--limit", type=int, default=12)
     common(sp, sudo=False, hard=False, yes=False)
     sp.set_defaults(func=cmd_scan)
 
@@ -751,6 +1342,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dangerous", action="store_true",
                     help="включить опасные цели: веса ИИ-моделей, диски "
                          "Docker/OrbStack (не кэш — данные!)")
+    sp.add_argument("-c", "--categories", action="append", default=[],
+                    help="расширенные категории через запятую")
+    sp.add_argument("--all", action="store_true",
+                    help="все расширенные категории (без рискованных)")
+    sp.add_argument("--unsafe", action="store_true",
+                    help="включить рискованные категории")
+    sp.add_argument("--json", action="store_true",
+                    help="машинный JSON (version 1); с --yes для реального удаления")
     common(sp)
     sp.set_defaults(func=cmd_clean)
 
@@ -838,6 +1437,57 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("-y", "--yes", action="store_true",
                     help="не спрашивать подтверждение")
     sp.set_defaults(func=cmd_schedule)
+
+    sp = sub.add_parser("categories", help="список категорий очистки")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_categories)
+
+    sp = sub.add_parser("config", help="настройки (~/.mac_tweaker/config.json)")
+    sp.add_argument("--init", action="store_true", help="создать конфиг")
+    sp.add_argument("--force", action="store_true", help="перезаписать при --init")
+    sp.add_argument("--show", action="store_true", help="показать настройки")
+    sp.add_argument("--set", action="append", default=[],
+                    metavar="KEY=VALUE", help="изменить ключ (можно несколько)")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_config)
+
+    sp = sub.add_parser("uninstall", help="удалить приложение и его остатки")
+    sp.add_argument("--app", action="append", default=[],
+                    help="часть имени/bundle id приложения")
+    sp.add_argument("--include-system", action="store_true",
+                    help="показать и системные приложения")
+    sp.add_argument("-v", "--verbose", action="store_true",
+                    help="показать связанные файлы")
+    sp.add_argument("--json", action="store_true")
+    common(sp)
+    sp.set_defaults(func=cmd_uninstall)
+
+    sp = sub.add_parser("maintenance", help="обслуживание: DNS, purge, LaunchServices")
+    sp.add_argument("--dns", action="store_true", help="сбросить кэш DNS")
+    sp.add_argument("--purgeable", action="store_true",
+                    help="освободить изменяемое место (purge)")
+    sp.add_argument("--launchservices", action="store_true",
+                    help="пересобрать базу LaunchServices")
+    sp.add_argument("--timemachine", action="store_true",
+                    help="удалить локальные снапшоты Time Machine")
+    sp.add_argument("--volume", default="/")
+    sp.add_argument("--json", action="store_true")
+    common(sp)
+    sp.set_defaults(func=cmd_maintenance)
+
+    sp = sub.add_parser("repo", help="артефакты репозиториев: node_modules, target…")
+    sp.add_argument("-c", "--categories", action="append", default=[],
+                    help="категории: node-modules, node-build-artifacts, "
+                         "rust-artifacts, go-artifacts, git-worktrees")
+    sp.add_argument("--root", action="append", default=[],
+                    help="корень для поиска проектов")
+    sp.add_argument("--older-than-days", type=float, default=None,
+                    help="возраст node_modules (по умолчанию из конфига, 30)")
+    sp.add_argument("--limit", type=int, default=20)
+    sp.add_argument("--clean", action="store_true", help="удалить найденное")
+    sp.add_argument("--json", action="store_true")
+    common(sp)
+    sp.set_defaults(func=cmd_repo)
 
     return ap
 

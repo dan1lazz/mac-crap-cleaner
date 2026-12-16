@@ -1185,6 +1185,223 @@ finally:
     set_lang("ru", persist=False)
 
 # --------------------------------------------------------------------------- #
+section("extras: расширенные категории очистки")
+from mactweaker import extras, reposcan, uninstall, config, maintenance
+
+check(len(extras.CATEGORIES) >= 9, f"категорий extras: {len(extras.CATEGORIES)}")
+ids_all = [c.cid for c in extras.CATEGORIES]
+check("trash" in ids_all and "temp-files" in ids_all, "базовые категории есть")
+check("downloads" in ids_all and "ios-backups" in ids_all
+      and "mail-attachments" in ids_all, "рискованные категории есть")
+check("duplicates" in ids_all and "large-files" in ids_all
+      and "language-files" in ids_all, "дубликаты/крупные/языки есть")
+_gated, _sk = extras.resolve_category_ids(["downloads", "trash"])
+check("trash" in _gated and "downloads" not in _gated,
+      "рискованная категория не включается без --unsafe")
+check(any(s.get("reason") == "RISK_NOT_ENABLED" for s in _sk),
+      "пропуск помечен RISK_NOT_ENABLED")
+_g2, _ = extras.resolve_category_ids(["all"], include_risky=True)
+check(len(_g2) == len(ids_all), "all + unsafe раскрывается во все категории")
+
+# точечная валидация путей (is_safe запрещает Documents, extras — нет)
+check(not is_safe(HOME / "Documents", P), "Documents запрещён общим is_safe")
+check(extras._extra_allowed("downloads", HOME / "Downloads" / "x.dmg", P),
+      "downloads: путь в ~/Downloads разрешён для категории")
+check(not extras._extra_allowed("downloads", HOME / "Documents" / "x.dmg", P),
+      "downloads: путь в ~/Documents запрещён")
+check(not extras._extra_allowed("trash", HOME / "Library" / "Caches", P),
+      "trash: чужой путь запрещён")
+
+# сканирование на стенде
+_res = extras.scan_categories(P, ids=["trash", "downloads"], include_risky=True,
+                              settings={"downloadsDaysOld": 30})
+_trash = [t for t in _res.targets if t.category == "trash"]
+_dl = [t for t in _res.targets if t.category == "downloads"]
+check(bool(_trash), "trash: найден мусор в Корзине")
+check(bool(_dl), "downloads: найден старый установщик")
+check(all(t.selected for t in _trash), "trash: цели отмечены")
+check(all(not t.selected for t in _dl), "downloads: цели не отмечены автоматически")
+check(all(t.risk == "risky" for t in _dl), "downloads: риск risky")
+
+# ios-backups / mail-attachments / language-files на синтетических данных
+_h = HOME / "Library/Application Support/MobileSync/Backup/deadbeef12345"
+_h.mkdir(parents=True, exist_ok=True)
+(_h / "Manifest.db").write_bytes(b"x" * 100)
+_r2 = extras.scan_categories(P, ids=["ios-backups"], include_risky=True)
+check(any(t.category == "ios-backups" for t in _r2.targets),
+      "ios-backups: бэкап найден")
+check(any("…" in t.label for t in _r2.targets),
+      "ios-backups: имя устройства замаскировано")
+
+# clean --dry-run не меняет файлы и даёт статусы would-delete
+from mactweaker.safety import Deleter as _Del
+_deleter_dry = _Del(P, mode="dry")
+_before = (_dl[0].path).exists()
+_freed, _err, _skip = extras.clean_targets(_dl, _deleter_dry, P)
+check(_before and (_dl[0].path).exists(), "dry-run: файл на месте")
+check(_freed == 0, "dry-run: освобождено 0")
+
+section("json API: scan --json и clean --json")
+r = cli("scan", "--json", "--all")
+check(r.returncode == 0, f"scan --json: rc={r.returncode}")
+try:
+    _doc = json.loads(r.stdout)
+except ValueError as _exc:
+    _doc = {}
+check(_doc.get("version") == 1, "scan --json: version 1")
+check("categories" in _doc and "totalSize" in _doc, "scan --json: структура")
+check(all("id" in c and "safetyLevel" in c for c in _doc.get("categories", [])),
+      "scan --json: category fields")
+
+r = cli("scan", "--json", "-c", "downloads", "--unsafe")
+check(r.returncode == 0 and json.loads(r.stdout)["totalItems"] >= 1,
+      "scan --json: явная рискованная категория показывается")
+
+r = cli("clean", "--json")
+check(r.returncode == 1, "clean --json без --all/--categories: ошибка")
+r = cli("clean", "-c", "downloads", "--json")
+check(r.returncode == 1, "clean --json без --yes: ошибка")
+r = cli("clean", "-c", "downloads", "--dry-run", "--json")
+_d = json.loads(r.stdout)
+check(r.returncode == 0 and _d.get("dryRun") is True, "clean --json dry-run")
+check(_d.get("wouldCleanItems", 0) >= 1 and _d.get("totalFreedSpace") == 0,
+      "dry-run: wouldCleanItems и ноль фактического")
+check(_d.get("sizeBasis") == "estimated-logical-bytes", "sizeBasis честный")
+
+section("reposcan: артефакты проектов")
+from mactweaker import reposcan as _rs
+check(len(_rs.REPO_CATEGORIES) >= 5, "категорий repo: %d" % len(_rs.REPO_CATEGORIES))
+check(bool(_rs.default_roots(P)) or isinstance(_rs.default_roots(P), list),
+      "default_roots возвращает список")
+check(not _rs.revalidate(_rs.RepoItem(Path("/nonexistent/x"), "node-modules", "x"), P),
+      "revalidate отклоняет отсутствующий путь")
+
+section("reposcan: git worktrees и revalidate")
+import tempfile as _tf, shutil as _sh
+_wt_root = Path(_tf.mkdtemp(prefix="maccc_wt_"))
+try:
+    _repo = _wt_root / "main"
+    _repo.mkdir()
+    subprocess.run(["git", "-C", str(_repo), "init", "-q"], check=True,
+                   capture_output=True)
+    subprocess.run(["git", "-C", str(_repo), "config", "user.email", "t@t.t"],
+                   check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(_repo), "config", "user.name", "t"],
+                   check=True, capture_output=True)
+    (_repo / "a.txt").write_text("hi")
+    subprocess.run(["git", "-C", str(_repo), "add", "."], check=True,
+                   capture_output=True)
+    subprocess.run(["git", "-C", str(_repo), "commit", "-qm", "init"],
+                   check=True, capture_output=True)
+    _linked = _wt_root / "linked"
+    subprocess.run(["git", "-C", str(_repo), "worktree", "add", "-q",
+                    str(_linked), "-b", "feat"], check=True, capture_output=True)
+    _old = time.time() - 30 * 86400
+    for _r, _d, _f in os.walk(_linked):
+        for _n in _d + _f:
+            try:
+                os.utime(os.path.join(_r, _n), (_old, _old))
+            except OSError:
+                pass
+    os.utime(_linked, (_old, _old))
+    _wt_items = _rs.scan_repo_artifacts(
+        P, categories=["git-worktrees"], roots=[_wt_root], min_age_days=7)
+    check(any("linked" in str(i.path) for i in _wt_items),
+          "reposcan: устаревший worktree найден")
+    check(all(_rs.revalidate(i, P) for i in _wt_items),
+          "reposcan: worktree проходит revalidate")
+    _sh.rmtree(_linked)
+    _orp = _rs.scan_repo_artifacts(
+        P, categories=["git-worktrees"], roots=[_wt_root], min_age_days=7)
+    check(any(".git/worktrees" in str(i.path).replace(os.sep, "/") for i in _orp),
+          "reposcan: осиротевшая запись worktree найдена")
+finally:
+    _sh.rmtree(_wt_root, ignore_errors=True)
+
+section("uninstall: деинсталлятор")
+_apps = uninstall.list_apps(P)
+check(len(_apps) >= 1, f"приложения найдены: {len(_apps)}")
+check(any(a.bundle_id for a in _apps), "bundle id прочитан")
+_tele = [a for a in _apps if "telegram" in a.bundle_id.lower()]
+check(bool(_tele) and len(_tele[0].related) >= 1,
+      "Telegram: связанные файлы найдены")
+_plan = uninstall.build_plan(_tele[0]) if _tele else []
+check(all(isinstance(p, Path) for p in _plan), "build_plan возвращает пути")
+
+section("config: настройки")
+_cfg = config.load(P)
+check(_cfg["downloadsDaysOld"] == 30, "default downloadsDaysOld=30")
+_w = config.validate({"downloadsDaysOld": 999, "extraPaths": {"projects": [], "nodeModules": []}})
+check(any("downloadsDaysOld" in x for x in _w), "validate предупреждает о выходе за диапазон")
+_r = cli("config", "--show", "--json")
+check(_r.returncode == 0 and "config" in json.loads(_r.stdout), "config --show --json")
+_r = cli("config", "--set", "downloadsDaysOld=45")
+check(_r.returncode == 0, "config --set работает")
+_r = cli("config", "--set", "downloadsDaysOld=999")
+check(_r.returncode == 2, "config --set отклоняет значение вне диапазона")
+cli("config", "--set", "downloadsDaysOld=30")
+
+section("maintenance: задачи обслуживания")
+_tasks = [t["id"] for t in maintenance.describe_tasks()]
+check(set(_tasks) >= {"dns", "purgeable", "launchservices", "timemachine"},
+      "4 задачи обслуживания")
+_r = cli("maintenance", "--dns", "--dry-run", "--json")
+check(_r.returncode == 0 and json.loads(_r.stdout)["results"][0]["ok"],
+      "maintenance --dns --dry-run")
+
+section("cli: categories, repo, uninstall, maintenance")
+r = cli("categories")
+check(r.returncode == 0 and "downloads" in r.stdout and "node-modules" in r.stdout,
+      "categories: расширенные и repo-категории в списке")
+r = cli("categories", "--json")
+check(r.returncode == 0 and "categories" in json.loads(r.stdout),
+      "categories --json")
+r = cli("repo", "--json")
+check(r.returncode == 0 and "categories" in json.loads(r.stdout),
+      "repo --json")
+r = cli("uninstall", "--json")
+check(r.returncode == 0 and "apps" in json.loads(r.stdout),
+      "uninstall --json")
+r = cli("maintenance")
+check(r.returncode == 0 and "--dns" in r.stdout, "maintenance без флагов — список задач")
+
+section("app: новые экраны (extras, repo, uninstall, maintenance)")
+from mactweaker import app as _app2
+for _cls in (_app2.ExtrasScreen, _app2.RepoScreen, _app2.UninstallScreen):
+    _scr = _cls(application)
+    render_ok(_scr, _cls.__name__, keys=("s", "i", "Tab", Key.DOWN))
+_mnt = _app2.MaintenanceScreen(application)
+render_ok(_mnt, "MaintenanceScreen", keys=("r", Key.DOWN, Key.SPACE))
+_mm2 = _app2.MainMenu(application)
+render_ok(_mm2, "MainMenu (0, a, u, m)", keys=("0", "a", "u", "m"))
+
+# перевод новых строк
+_missing2 = []
+for _f in sorted((ROOT / "mactweaker").glob("*.py")):
+    _tree = _ast2.parse(_f.read_text(encoding="utf-8"))
+    for _n in _ast2.walk(_tree):
+        if isinstance(_n, _ast2.Call) and isinstance(_n.func, _ast2.Name) \
+                and _n.func.id == "tr" and _n.args \
+                and isinstance(_n.args[0], _ast2.Constant) \
+                and isinstance(_n.args[0].value, str):
+            if _n.args[0].value not in CATALOG:
+                _missing2.append((_f.name, _n.args[0].value))
+check(not _missing2, f"новые tr()-строки переведены: {_missing2[:5]}")
+
+set_lang("en", persist=False)
+try:
+    _en = _app2.ExtrasScreen(application)
+    _l = "\n".join(_en.render(ctx))
+    check("Extended" in _l or "risky:" in _l or "Risky" in _l,
+          "EN: экран расширенной очистки переведён")
+    _en2 = _app2.UninstallScreen(application)
+    _l2 = "\n".join(_en2.render(ctx))
+    check("scan" in _l2.lower() or "Removes an app" in _l2,
+          "EN: экран деинсталлятора переведён")
+finally:
+    set_lang("ru", persist=False)
+
+# --------------------------------------------------------------------------- #
 print("\n" + "=" * 62)
 if FAILED:
     print(f"ПРОВАЛЕНО: {len(FAILED)} из {PASSED + len(FAILED)}")

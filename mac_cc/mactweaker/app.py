@@ -24,7 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from . import junk, leftovers, osprofile, schedule, startup, system, tweaks
+from . import (config, extras, junk, leftovers, maintenance, osprofile,
+               reposcan, schedule, startup, system, tweaks, uninstall)
 from .i18n import APP_SHORT, APP_TITLE, get_lang, set_lang, tr
 from .safety import (Deleter, Journal, Paths, ago, human,
                      permission_warnings, reset_denied, run, safe_scandir,
@@ -132,6 +133,22 @@ HTTPStorages, WebKit, LaunchAgents, ~/.config и ~/.cache.
 /System/Applications и Spotlight (mdfind), поэтому учитываются и программы
 на внешних томах. Элементы с вердиктом «неясно» по умолчанию НЕ предлагаются
 к удалению — их можно показать фильтром, но решение всегда за вами.
+
+Дополнительные экраны (меню 0 / a / u / m)
+─────────────────────────────────────────
+0  расширенная очистка: trash, temp-files, browser-cache, downloads,
+   ios-backups, mail-attachments, language-files, large-files, duplicates.
+   Рискованные скрыты: клавиша i показывает их.
+a  артефакты проектов: node_modules, .next/.turbo, coverage/dist/build/out
+   (только Git-ignored), Rust target, Go bin/dist, старые git worktrees.
+u  удаление приложений: приложение и его данные (f — показать связанные файлы).
+m  обслуживание: DNS, purge, LaunchServices, локальные снапшоты Time Machine.
+
+Машинный JSON и настройки
+─────────────────────────
+maccc scan --json --all | -c trash,downloads --unsafe
+maccc clean --json --all [--dry-run] [--yes]
+maccc config --show | --set downloadsDaysOld=45
 """
 
 
@@ -236,6 +253,12 @@ class App:
 
     def say(self, text: str, kind: str = "info") -> None:
         self.status, self.status_kind = text, kind
+
+    def settings(self) -> dict:
+        """Настройки из ~/.mac_tweaker/config.json (валидированные)."""
+        cfg = config.load(self.paths)
+        config.validate(cfg)
+        return cfg
 
     # -- права доступа (TCC / Full Disk Access) --
     def begin_scan(self) -> None:
@@ -498,6 +521,22 @@ The registry of live apps is built from /Applications, ~/Applications,
 /System/Applications and Spotlight (mdfind), so apps on external volumes
 count too. Items with the “unclear” verdict are NOT pre-selected:
 the final call is always yours.
+
+Extra screens (menu 0 / a / u / m)
+──────────────────────────────────
+0  extended cleanup: trash, temp-files, browser-cache, downloads,
+   ios-backups, mail-attachments, language-files, large-files, duplicates.
+   Risky ones are hidden: press i to show them.
+a  project artifacts: node_modules, .next/.turbo, coverage/dist/build/out
+   (Git-ignored only), Rust target, Go bin/dist, stale git worktrees.
+u  uninstall apps: the app plus its data (f — show related files).
+m  maintenance: DNS, purge, LaunchServices, local Time Machine snapshots.
+
+Machine JSON and settings
+─────────────────────────
+maccc scan --json --all | -c trash,downloads --unsafe
+maccc clean --json --all [--dry-run] [--yes]
+maccc config --show | --set downloadsDaysOld=45
 """
 
 
@@ -560,6 +599,18 @@ class MainMenu(Screen):
             MenuItem("9", "Автоочистка по расписанию",
                      "launchd-агент: еженедельная уборка без терминала",
                      lambda a: ScheduleScreen(a)),
+            MenuItem("0", "Расширенная очистка",
+                     "загрузки, временные файлы, бэкапы iOS, дубликаты…",
+                     lambda a: ExtrasScreen(a)),
+            MenuItem("a", "Артефакты проектов",
+                     "node_modules, target, build, git worktrees",
+                     lambda a: RepoScreen(a)),
+            MenuItem("u", "Удаление приложений",
+                     "приложение + его кэши, настройки, контейнеры",
+                     lambda a: UninstallScreen(a)),
+            MenuItem("m", "Обслуживание",
+                     "DNS, purge, LaunchServices, снапшоты",
+                     lambda a: MaintenanceScreen(a)),
         ]
         rows = [Row(cells=[f"{m.key}  {self.app.p.color(tr(m.label), self.app.theme.bold)}"],
                     meta=m) for m in self.items]
@@ -607,24 +658,28 @@ class MainMenu(Screen):
         out.append("")
 
         # меню
-        # меню занимает ровно столько строк, сколько в нём пунктов, —
-        # остальное место отдаём подсказкам
-        room_total = max(4, ctx.height - len(out) - 6)
-        menu_h = min(len(self.items), room_total - 4)
-        menu_h = max(3, menu_h)
+        # При нехватке высоты советы уступают место меню: все пункты
+        # должны быть видны без прокрутки даже в окне 30 строк.
+        avail = max(4, ctx.height - len(out) - 6)
+        tips_need = 5
+        if len(self.items) <= avail - tips_need:
+            menu_h = len(self.items)
+        else:
+            menu_h = min(len(self.items), max(3, avail))
         label_w = max(38, min(w // 2, 52))
         desc_w = max(8, w - label_w - 6)
         rows = self.list.render(p, label_w, menu_h)[:menu_h]
         for i, r in enumerate(rows):
+            idx = self.list.offset + i
             line = "  " + r
-            if i < len(self.items):
+            if idx < len(self.items):
                 line += "  " + p.color(
-                    truncate(tr(self.items[i].desc), desc_w), t.dim)
+                    truncate(tr(self.items[idx].desc), desc_w), t.dim)
             out.append(truncate(line, w))
 
         # подсказки — заполняют свободное место внизу
         room = max(0, ctx.height - len(out) - 6)
-        if room >= 2:
+        if room >= 3:
             out.append(p.hline(w, t.lt, t.rt, f" {tr(' Совет ').strip()} "))
             tips = [tr(t2) for t2 in SESSION_TIPS]
             start = int(time.time() // 12) % len(tips)
@@ -646,10 +701,9 @@ class MainMenu(Screen):
         if key in (Key.ENTER, Key.RIGHT):
             item: MenuItem = self.list.current.meta
             return item.factory(self.app)
-        if key in "123456789":
-            idx = int(key) - 1
-            if idx < len(self.items):
-                return self.items[idx].factory(self.app)
+        for item in self.items:
+            if key == item.key:
+                return item.factory(self.app)
         if key == "s":
             return SnapshotsScreen(self.app)
         if key == "i":
@@ -2558,6 +2612,618 @@ class ScheduleScreen(Screen):
                          [tr("Удалить агент и снять его с launchd?")],
                          yes_label=tr("удалить"), no_label=tr("Отмена"),
                          kind="warn", callback=act)
+
+
+# --------------------------------------------------------------------------- #
+#  Расширенная очистка (категории extras)
+# --------------------------------------------------------------------------- #
+
+class ExtrasScreen(Screen):
+    title = "расширенная очистка"
+    hints = (("s", "скан"), ("Пробел", "отметить"), ("a", "всё"),
+             ("x", "удалить"), ("i", "рискованные"), ("Tab", "жёсткое"))
+
+    def on_lang_change(self, ctx: RenderContext) -> None:
+        if self.scanned:
+            self.rebuild_rows()
+
+    def __init__(self, app: App):
+        super().__init__(app)
+        self.show_risky = False
+        self.hard = False
+        self.targets: List[extras.CategoryTarget] = []
+        self.list = ListView(multi=True)
+        self.scanned = False
+        self.columns = [(10, "right"), (-40, "left"), (-40, "left")]
+        self.perm_warn: List[str] = []
+
+    def _chosen_ids(self) -> List[str]:
+        cfg = self.app.settings()
+        ids = []
+        for spec in extras.CATEGORIES:
+            if spec.risk == "risky" and not self.show_risky:
+                continue
+            ids.append(spec.cid)
+        excl = set(cfg.get("excludeCategories") or [])
+        return [c for c in ids if c not in excl]
+
+    def do_scan(self) -> None:
+        ids = self._chosen_ids()
+
+        def work(tick):
+            self.app.begin_scan()
+            res = extras.scan_categories(self.app.paths, ids=ids,
+                                         include_risky=True,
+                                         settings=self.app.settings(), progress=tick)
+            self.targets = res.targets
+        self.app.task("Сканирование категорий", work)
+        self.scanned = True
+        self.perm_warn = permission_warnings(self.app.paths)
+        self.rebuild_rows()
+        total = sum(t.size for t in self.targets)
+        if self.perm_warn:
+            self.app.say(tr("Нет прав на сканирование {n} каталогов: {ex}. "
+                            "Выдайте терминалу Полный доступ к диску (FDA)")
+                         .format(n=len(self.perm_warn),
+                                 ex=", ".join(self.perm_warn[:2])), "warn")
+        else:
+            self.app.say(tr("Найдено {n} целей на {size} — отметьте нужное и нажмите «x»")
+                         .format(n=len(self.targets), size=human(total)), "info")
+
+    def rebuild_rows(self) -> None:
+        p, t = self.app.p, self.app.theme
+        rows: List[Row] = []
+        grouped = extras.group_by_category(self.targets)
+        for spec in extras.CATEGORIES:
+            items = grouped.get(spec.cid)
+            if not items:
+                continue
+            total = sum(x.size for x in items)
+            risk = {"risky": p.color("⚠ ", t.red), "moderate": "",
+                    "safe": p.color("✓ ", t.green)}.get(spec.risk, "")
+            rows.append(Row(cells=[f"── {risk}{tr(spec.name)} • {len(items)} • {human(total)}"],
+                            selectable=False, dim=True))
+            for it in items[:300]:
+                name = tr(it.label)
+                note = tr(it.note) if it.note else self.app.paths.short(it.path.parent)
+                rows.append(Row(cells=[human(it.size), name,
+                                       p.color(truncate(note, 40), t.dim)],
+                                checked=it.selected, meta=it))
+        self.list = ListView(rows, multi=True)
+        self._sync_selection()
+
+    def _sync_selection(self) -> None:
+        for r in self.list.rows:
+            if isinstance(r.meta, extras.CategoryTarget):
+                r.meta.selected = r.checked
+
+    def selected_targets(self) -> List[extras.CategoryTarget]:
+        self._sync_selection()
+        return [t for t in self.targets if t.selected and not t.locked]
+
+    def render(self, ctx: RenderContext) -> List[str]:
+        p, t = self.app.p, self.app.theme
+        w = ctx.width
+        out = [p.hline(w, t.tl, t.tr, tr(
+            " рискованные: {risk} • удаление: {mode} ").format(
+                risk=tr("да") if self.show_risky else tr("нет"),
+                mode=tr("жёсткое (rm)") if self.hard else tr("в Корзину")))]
+        if not self.scanned:
+            out.append("")
+            out.append("  " + p.color(tr("Нажмите «s», чтобы просканировать категории."), t.bold))
+            out.append("")
+            for spec in extras.CATEGORIES:
+                if spec.risk == "risky" and not self.show_risky:
+                    continue
+                mark = p.color("⚠ " if spec.risk == "risky" else "• ",
+                               t.red if spec.risk == "risky" else t.dim)
+                out.append(truncate(f"  {mark}{p.color(tr(spec.name), t.bold)}  — "
+                                    + p.color(tr(spec.description), t.dim), w))
+            out.append("")
+            out.append("  " + p.color(tr("i — показать/скрыть рискованные категории"), t.dim))
+            return out
+        body_h = max(4, ctx.height - len(out) - 9)
+        out.extend(self.list.render(p, w - 2, body_h, columns=self.columns))
+        sel = self.selected_targets()
+        out.append(p.sep(w))
+        out.append("  " + tr("отмечено: {n} целей, {size}, файлов: {files}").format(
+            n=p.color(str(len(sel)), t.bold),
+            size=p.color(human(sum(x.size for x in sel)), t.green),
+            files=sum(x.files for x in sel)))
+        return out
+
+    def on_key(self, key: str, ctx: RenderContext) -> Optional[Screen]:
+        if key == "s":
+            self.do_scan(); return None
+        if key == "i":
+            self.show_risky = not self.show_risky
+            self.scanned = False
+            self.app.say(tr("Рискованные категории: {v}").format(
+                v=tr("показаны") if self.show_risky else tr("скрыты")), "info")
+            return None
+        if key == Key.TAB:
+            self.hard = not self.hard
+            self.app.say(tr("Режим удаления: ") +
+                         ("rm -rf (!)" if self.hard else tr("в Корзину (обратимо)")),
+                         "warn" if self.hard else "ok")
+            return None
+        if key in (Key.UP, "k"):
+            self.list.move(-1); return None
+        if key in (Key.DOWN, "j"):
+            self.list.move(1); return None
+        if key == Key.PAGEUP:
+            self.list.page(ctx.body_height, up=True); return None
+        if key == Key.PAGEDOWN:
+            self.list.page(ctx.body_height); return None
+        if key == Key.SPACE:
+            self.list.toggle(); self._sync_selection(); return None
+        if key == "a":
+            self.list.toggle_all(); self._sync_selection(); return None
+        if key in ("x", Key.ENTER):
+            self._confirm_clean(); return None
+        return super().on_key(key, ctx)
+
+    def _confirm_clean(self) -> None:
+        sel = self.selected_targets()
+        if not sel:
+            self.app.say(tr("Ничего не отмечено"), "warn")
+            return
+        total = sum(t.size for t in sel)
+        risky = [t for t in sel if t.risk == "risky"]
+        lines = [
+            tr("Целей: {n}   Объём: {size}").format(n=len(sel), size=human(total)),
+            "",
+            tr("Способ: ") + (tr("ЖЁСТКОЕ УДАЛЕНИЕ (rm -rf) — необратимо!")
+                              if self.hard else tr("перемещение в Корзину (обратимо)")),
+        ]
+        if risky:
+            lines += ["", tr("⚠ Рискованные цели: {n}").format(n=len(risky)),
+                      tr("Вложения Mail и бэкапы iOS будут удалены безвозвратно.")]
+        lines += ["", tr("Продолжить?")]
+
+        def act(res: str) -> None:
+            if res != "y":
+                self.app.say(tr("Отменено"), "warn"); return
+            self._do_clean(sel)
+
+        self.app.confirm(tr("Очистка"), lines, yes_label=tr("очистить"),
+                         no_label=tr("Отмена"),
+                         kind="danger" if (self.hard or risky) else "warn",
+                         callback=act)
+
+    def _do_clean(self, sel: Sequence[extras.CategoryTarget]) -> None:
+        paths = self.app.paths
+        result: Dict[str, int] = {"freed": 0, "errors": 0, "skipped": 0}
+        deleter = Deleter(paths, mode="hard" if self.hard else "trash",
+                          use_sudo=self.app.use_sudo, journal=self.app.journal)
+
+        def work(tick):
+            tick(0, len(sel), "Очистка")
+            f, e, s = extras.clean_targets(sel, deleter, paths)
+            result.update(freed=f, errors=e, skipped=s)
+            tick(len(sel), len(sel), "")
+
+        self.app.task("Очистка", work)
+        self.app.session_freed += result["freed"]
+        self.app.refresh_sysinfo()
+        self.app.journal.add("clean", tr("освобождено {size}").format(
+            size=human(result["freed"])),
+            {"extras": True, "hard": self.hard,
+             "targets": [t.label for t in sel]})
+        msg = (tr("Освобождено {size}").format(size=human(result["freed"]))
+               + (tr("ошибок: {n}").format(n=result["errors"])
+                  if result["errors"] else "")
+               + (tr("пропущено (нет прав): {n}").format(n=result["skipped"])
+                  if result["skipped"] else ""))
+        self.app.say(msg, "ok" if not result["errors"] else "warn")
+        self.app.alert(tr("Готово"), [msg, "", tr("Корзина: ") +
+                                      (tr("очищается отдельно") if not self.hard
+                                       else tr("не использовалась"))])
+        done = {id(t) for t in sel}
+        self.targets = [t for t in self.targets if id(t) not in done]
+        self.rebuild_rows()
+
+
+# --------------------------------------------------------------------------- #
+#  Артефакты репозиториев
+# --------------------------------------------------------------------------- #
+
+class RepoScreen(Screen):
+    title = "артефакты проектов"
+    hints = (("s", "скан"), ("Пробел", "отметить"), ("a", "всё"),
+             ("x", "удалить"), ("i", "go"))
+
+    def on_lang_change(self, ctx: RenderContext) -> None:
+        if self.scanned:
+            self.rebuild_rows()
+
+    def __init__(self, app: App):
+        super().__init__(app)
+        self.items: List[reposcan.RepoItem] = []
+        self.list = ListView(multi=True)
+        self.scanned = False
+        self.include_go = False
+        self.columns = [(10, "right"), (-34, "left"), (-44, "left")]
+
+    def do_scan(self) -> None:
+        cfg = self.app.settings()
+        roots = [p for p in config.project_roots(self.app.paths, cfg) if p.exists()]
+        if not roots:
+            roots = reposcan.default_roots(self.app.paths)
+        cats = list(reposcan.REPO_CATEGORIES)
+        if not self.include_go:
+            cats = [c for c in cats if c != "go-artifacts"]
+
+        def work(tick):
+            self.app.begin_scan()
+            self.items = reposcan.scan_repo_artifacts(
+                self.app.paths, categories=cats, roots=roots,
+                min_age_days=float(cfg.get("nodeModulesDaysOld", 30)),
+                excludes=cfg.get("excludePaths") or [],
+                include_go=self.include_go, progress=tick)
+        self.app.task("Сканирование проектов", work)
+        self.scanned = True
+        self.rebuild_rows()
+        total = sum(i.size for i in self.items)
+        self.app.say(tr("Найдено {n} объектов на {size}").format(
+            n=len(self.items), size=human(total)), "info")
+
+    def rebuild_rows(self) -> None:
+        p, t = self.app.p, self.app.theme
+        rows: List[Row] = []
+        for cid, meta in reposcan.REPO_CATEGORIES.items():
+            group = [i for i in self.items if i.category == cid]
+            if not group:
+                continue
+            total = sum(i.size for i in group)
+            risk = " ⚠" if meta.get("risk") == "risky" else ""
+            rows.append(Row(cells=[f"── {tr(meta.get('label', cid))} • {len(group)} • {human(total)}{risk}"],
+                            selectable=False, dim=True))
+            for it in sorted(group, key=lambda x: -x.size):
+                rows.append(Row(cells=[human(it.size), tr(it.label),
+                                       p.color(self.app.paths.short(it.path), t.dim)],
+                                checked=it.selected, meta=it))
+        self.list = ListView(rows, multi=True)
+        self._sync()
+
+    def _sync(self) -> None:
+        for r in self.list.rows:
+            if isinstance(r.meta, reposcan.RepoItem):
+                r.meta.selected = r.checked
+
+    def render(self, ctx: RenderContext) -> List[str]:
+        p, t = self.app.p, self.app.theme
+        w = ctx.width
+        out = [p.hline(w, t.tl, t.tr, tr(
+            " node_modules старше {days} дн. • go: {go} ").format(
+                days=self.app.settings().get("nodeModulesDaysOld", 30),
+                go=tr("да") if self.include_go else tr("нет")))]
+        if not self.scanned:
+            out += ["",
+                    "  " + tr("Находит артефакты, которые можно пересобрать:"),
+                    "  " + p.color(tr("node_modules • .next/.turbo/.parcel-cache • coverage/dist/build/out"), t.dim),
+                    "  " + p.color(tr("target (Rust) • bin/dist (Go) • старые git worktrees"), t.dim),
+                    "",
+                    "  " + p.color("s", t.bold) + tr(" — начать сканирование")]
+            return out
+        body_h = max(4, ctx.height - len(out) - 9)
+        out.extend(self.list.render(p, w - 2, body_h, columns=self.columns))
+        self._sync()
+        sel = [i for i in self.items if i.selected]
+        out.append(p.sep(w))
+        out.append("  " + tr("отмечено: {n} объектов на {size}").format(
+            n=p.color(str(len(sel)), t.bold),
+            size=p.color(human(sum(i.size for i in sel)), t.green)))
+        return out
+
+    def on_key(self, key: str, ctx: RenderContext) -> Optional[Screen]:
+        if key == "s":
+            self.do_scan(); return None
+        if key == "i":
+            self.include_go = not self.include_go
+            self.scanned = False
+            self.app.say(tr("Go-артефакты: {v}").format(
+                v=tr("включены") if self.include_go else tr("выключены")), "info")
+            return None
+        if key in (Key.UP, "k"):
+            self.list.move(-1); return None
+        if key in (Key.DOWN, "j"):
+            self.list.move(1); return None
+        if key == Key.PAGEUP:
+            self.list.page(ctx.body_height, up=True); return None
+        if key == Key.PAGEDOWN:
+            self.list.page(ctx.body_height); return None
+        if key == Key.SPACE:
+            self.list.toggle(); self._sync(); return None
+        if key == "a":
+            self.list.toggle_all(); self._sync(); return None
+        if key in ("x", Key.ENTER):
+            self._do_delete(); return None
+        return super().on_key(key, ctx)
+
+    def _do_delete(self) -> None:
+        self._sync()
+        sel = [i for i in self.items if i.selected]
+        if not sel:
+            self.app.say(tr("Ничего не отмечено"), "warn"); return
+        total = sum(i.size for i in sel)
+        risky = [i for i in sel if i.risk == "risky"]
+
+        def act(res: str) -> None:
+            if res != "y":
+                self.app.say(tr("Отменено"), "warn"); return
+            keep = [i for i in sel if reposcan.revalidate(i, self.app.paths)]
+            freed, failed = self.app.delete_paths([i.path for i in keep],
+                                                  label="Удаление артефактов")
+            self.app.journal.add("repo-clean", f"{len(keep)} объектов",
+                                 {"freed": freed,
+                                  "paths": [str(i.path) for i in keep[:200]]})
+            self.app.say(tr("Освобождено {size}").format(size=human(freed))
+                         + (tr("ошибок: {n}").format(n=len(failed)) if failed else ""),
+                         "ok" if not failed else "warn")
+            self.items = [i for i in self.items if i not in sel]
+            self.rebuild_rows()
+
+        lines = [tr("Объектов: {n}   Объём: {size}").format(n=len(sel), size=human(total)),
+                 "", tr("Всё будет перемещено в Корзину (обратимо).")]
+        if risky:
+            lines.append(tr("Рискованных (git worktrees): {n} — проверьте список!").format(
+                n=len(risky)))
+        self.app.confirm(tr("Удаление артефактов"), lines, yes_label=tr("удалить"),
+                         no_label=tr("Отмена"), kind="warn" if risky else "info",
+                         callback=act)
+
+
+# --------------------------------------------------------------------------- #
+#  Деинсталлятор приложений
+# --------------------------------------------------------------------------- #
+
+class UninstallScreen(Screen):
+    title = "удаление приложений"
+    hints = (("s", "скан"), ("Пробел", "отметить"), ("x", "удалить"),
+             ("f", "связанные файлы"))
+
+    def on_lang_change(self, ctx: RenderContext) -> None:
+        if self.scanned:
+            self.rebuild_rows()
+
+    def __init__(self, app: App):
+        super().__init__(app)
+        self.apps: List[uninstall.AppEntry] = []
+        self.list = ListView(multi=True)
+        self.scanned = False
+        self.show_related = False
+        self.columns = [(10, "right"), (-42, "left"), (-40, "left")]
+
+    def do_scan(self) -> None:
+        def work(tick):
+            self.app.begin_scan()
+            tick(0, 0, "Поиск приложений")
+            self.apps = uninstall.list_apps(self.app.paths)
+        self.app.task("Поиск приложений и связанных файлов", work)
+        self.scanned = True
+        self.rebuild_rows()
+        self.app.say(tr("Приложений найдено: {n}").format(n=len(self.apps)), "info")
+
+    def rebuild_rows(self) -> None:
+        p, t = self.app.p, self.app.theme
+        rows: List[Row] = []
+        for a in sorted(self.apps, key=lambda x: -x.total_size):
+            rows.append(Row(cells=[human(a.total_size), tr(a.name),
+                                   p.color(a.bundle_id or self.app.paths.short(a.path), t.dim)],
+                            checked=getattr(a, "selected", False), meta=a))
+            if self.show_related:
+                for r in a.related:
+                    rows.append(Row(cells=[human(r.size),
+                                           p.color("   + " + tr(r.kind), t.dim),
+                                           p.color(self.app.paths.short(r.path), t.dim)],
+                                    selectable=False, dim=True))
+        self.list = ListView(rows, multi=True)
+
+    def _selected(self) -> List[uninstall.AppEntry]:
+        out = []
+        for r in self.list.rows:
+            if isinstance(r.meta, uninstall.AppEntry):
+                r.meta.selected = r.checked
+                if r.checked:
+                    out.append(r.meta)
+        return out
+
+    def render(self, ctx: RenderContext) -> List[str]:
+        p, t = self.app.p, self.app.theme
+        w = ctx.width
+        out = [p.hline(w, t.tl, t.tr, tr(
+            " найдено: {n} • связанные файлы: {rel} ").format(
+                n=len(self.apps),
+                rel=tr("показаны") if self.show_related else tr("скрыты")))]
+        if not self.scanned:
+            out += ["",
+                    "  " + tr("Удаляет приложение вместе с его данными:"),
+                    "  " + p.color(tr("Application Support • Preferences • Caches • Logs"), t.dim),
+                    "  " + p.color(tr("Saved Application State • WebKit • HTTPStorages • Containers"), t.dim),
+                    "  " + p.color(tr("Group Containers • Application Scripts • LaunchAgents"), t.dim),
+                    "",
+                    "  " + p.color("s", t.bold) + tr(" — начать сканирование")]
+            return out
+        body_h = max(4, ctx.height - len(out) - 9)
+        out.extend(self.list.render(p, w - 2, body_h, columns=self.columns))
+        sel = self._selected()
+        out.append(p.sep(w))
+        out.append("  " + tr("отмечено: {n} приложений, {size}").format(
+            n=p.color(str(len(sel)), t.bold),
+            size=p.color(human(sum(a.total_size for a in sel)), t.green)))
+        return out
+
+    def on_key(self, key: str, ctx: RenderContext) -> Optional[Screen]:
+        if key == "s":
+            self.do_scan(); return None
+        if key == "f":
+            self.show_related = not self.show_related
+            if self.scanned:
+                self.rebuild_rows()
+            return None
+        if key in (Key.UP, "k"):
+            self.list.move(-1); return None
+        if key in (Key.DOWN, "j"):
+            self.list.move(1); return None
+        if key == Key.PAGEUP:
+            self.list.page(ctx.body_height, up=True); return None
+        if key == Key.PAGEDOWN:
+            self.list.page(ctx.body_height); return None
+        if key == Key.SPACE:
+            self.list.toggle(); return None
+        if key in ("x", Key.ENTER):
+            self._confirm_remove(); return None
+        return super().on_key(key, ctx)
+
+    def _confirm_remove(self) -> None:
+        sel = self._selected()
+        if not sel:
+            self.app.say(tr("Ничего не отмечено"), "warn"); return
+        total = sum(a.total_size for a in sel)
+        lines = [tr("Приложений: {n}   Объём: {size}").format(n=len(sel), size=human(total)), ""]
+        for a in sel[:6]:
+            lines.append(f"  • {a.name} ({human(a.total_size)})")
+        lines += ["", tr("Всё будет перемещено в Корзину (обратимо)."),
+                  tr("Закройте выбранные приложения заранее."), "", tr("Продолжить?")]
+
+        def act(res: str) -> None:
+            if res != "y":
+                self.app.say(tr("Отменено"), "warn"); return
+
+            def work(tick):
+                total_n = max(1, len(sel))
+                for idx, a in enumerate(sel):
+                    tick(idx, total_n, a.name)
+                    uninstall.remove_app(a, Deleter(
+                        self.app.paths, mode="trash", use_sudo=self.app.use_sudo,
+                        journal=self.app.journal))
+                tick(total_n, total_n, "")
+
+            self.app.task("Удаление приложений", work)
+            self.app.session_freed += 0
+            self.app.refresh_sysinfo()
+            self.app.journal.add("uninstall", f"{len(sel)} приложений",
+                                 {"apps": [a.bundle_id for a in sel]})
+            self.app.say(tr("Удалено приложений: {n} — всё в Корзине").format(
+                n=len(sel)), "ok")
+            removed = {id(a) for a in sel}
+            self.apps = [a for a in self.apps if id(a) not in removed]
+            self.rebuild_rows()
+
+        self.app.confirm(tr("Удаление приложений"), lines,
+                         yes_label=tr("удалить"), no_label=tr("Отмена"),
+                         kind="danger", callback=act)
+
+
+# --------------------------------------------------------------------------- #
+#  Обслуживание
+# --------------------------------------------------------------------------- #
+
+class MaintenanceScreen(Screen):
+    title = "обслуживание"
+    hints = (("Пробел", "отметить"), ("x", "выполнить"), ("r", "обновить"))
+
+    def on_lang_change(self, ctx: RenderContext) -> None:
+        self._build_rows()
+
+    def __init__(self, app: App):
+        super().__init__(app)
+        self.done: Dict[str, int] = {}
+        self.list = ListView(multi=True)
+        self.snapshots: List[str] = []
+
+    def on_enter(self, ctx: RenderContext) -> None:
+        self._refresh()
+
+    def _refresh(self) -> None:
+        if osprofile.snapshots_supported():
+            self.snapshots = osprofile.list_local_snapshots("/")
+        else:
+            self.snapshots = []
+        self._build_rows()
+
+    def _build_rows(self) -> None:
+        p, t = self.app.p, self.app.theme
+        rows: List[Row] = []
+        for tid, name in maintenance.TASKS:
+            if tid == "timemachine":
+                desc = tr("снапшотов: {n}").format(n=len(self.snapshots))
+                if not osprofile.snapshots_supported():
+                    desc = tr("доступно только на macOS")
+            else:
+                desc = ""
+            rows.append(Row(cells=[tr(name), p.color(desc, t.dim)],
+                            checked=False, meta=tid))
+        self.list = ListView(rows, multi=True)
+
+    def render(self, ctx: RenderContext) -> List[str]:
+        p, t = self.app.p, self.app.theme
+        w = ctx.width
+        out = [p.hline(w, t.tl, t.tr, tr(" обслуживание macOS вне удаления файлов "))]
+        body_h = max(4, ctx.height - len(out) - 9)
+        out.extend(self.list.render(p, w - 2, body_h, columns=[(-42, "left"), (-48, "left")]))
+        out.append(p.sep(w))
+        out.append("  " + p.color(tr("Выберите задачи и нажмите «x». DNS/purge требуют sudo."), t.dim))
+        return out
+
+    def on_key(self, key: str, ctx: RenderContext) -> Optional[Screen]:
+        if key == "r":
+            self._refresh(); return None
+        if key in (Key.UP, "k"):
+            self.list.move(-1); return None
+        if key in (Key.DOWN, "j"):
+            self.list.move(1); return None
+        if key == Key.SPACE:
+            self.list.toggle(); return None
+        if key in ("x", Key.ENTER):
+            self._run(); return None
+        return super().on_key(key, ctx)
+
+    def _run(self) -> None:
+        chosen = [r.meta for r in self.list.rows if r.checked and r.meta]
+        if not chosen:
+            self.app.say(tr("Ничего не отмечено"), "warn"); return
+        lines = [tr("Будет выполнено: {n}").format(n=len(chosen)), ""]
+        for tid in chosen:
+            name = dict(maintenance.TASKS).get(tid, tid)
+            lines.append(f"  • {tr(name)}")
+        lines += ["", tr("Продолжить?")]
+
+        def act(res: str) -> None:
+            if res != "y":
+                self.app.say(tr("Отменено"), "warn"); return
+            use_sudo = any(x in ("dns", "purgeable", "timemachine") for x in chosen)
+            if use_sudo:
+                self.app.sudo_or_skip()
+            results = []
+            for tid in chosen:
+                if tid == "dns":
+                    ok, msg = maintenance.flush_dns(use_sudo=True)
+                elif tid == "purgeable":
+                    ok, msg = maintenance.purgeable(use_sudo=True)
+                elif tid == "launchservices":
+                    ok, msg = maintenance.rebuild_services()
+                else:
+                    okc = errc = 0
+                    for d in self.snapshots:
+                        b, _m = osprofile.delete_local_snapshot(d, use_sudo=True)
+                        okc += 1 if b else 0
+                        errc += 0 if b else 1
+                    ok = errc == 0
+                    msg = tr("удалено снапшотов: {ok} из {n}").format(
+                        ok=okc, n=len(self.snapshots)) if self.snapshots \
+                        else tr("локальных снапшотов нет")
+                results.append((tid, ok, msg))
+            self.app.journal.add("maintenance", ",".join(chosen),
+                                 {"results": [r[0] for r in results if r[1]]})
+            self._refresh()
+            self.app.alert(tr("Обслуживание"),
+                           [f"{'✓ ' if ok else '✗ '}{tid}: {msg}"
+                            for tid, ok, msg in results], kind="info")
+
+        self.app.confirm(tr("Обслуживание"), lines, yes_label=tr("выполнить"),
+                         no_label=tr("Отмена"), kind="info", callback=act)
 
 
 # --------------------------------------------------------------------------- #

@@ -34,13 +34,19 @@ mac_tweaker/
 │   ├── startup.py        # LaunchAgents / LaunchDaemons / Login Items / BTM
 │   ├── schedule.py       # launchd agent for weekly automatic cleanup
 │   ├── tweaks.py         # settings via defaults (reversible, version-gated)
+│   ├── extras.py         # extended categories: temp, downloads, iOS backups,
+│   │                     #   Mail, localizations, large files, duplicates
+│   ├── reposcan.py       # project artifacts: node_modules, target, build, worktrees
+│   ├── uninstall.py      # uninstaller: app + related data
+│   ├── config.py         # settings in ~/.mac_tweaker/config.json
+│   ├── maintenance.py    # DNS, purge, LaunchServices
 │   ├── ui.py             # TUI engine (pure render functions)
 │   ├── app.py            # screens and the main loop
 │   └── cli.py            # subcommands for scripts and cron
 └── tests/
     ├── make_fake_home.sh # test bench: a fake macOS home tree
-    ├── test_all.py       # 346 checks (logic + CLI + rendering)
-    ├── test_tui_pty.py   # 27 checks: the TUI in a real pty
+    ├── test_all.py       # 430 checks (logic + CLI + rendering)
+    ├── test_tui_pty.py   # 30 checks: the TUI in a real pty
     └── render_preview.py # renders screens to text/HTML
 ```
 
@@ -319,6 +325,57 @@ Opens from the main menu or the system info screen. Answers the Tahoe-era questi
 
 Generates `~/Library/LaunchAgents/com.dan1lazz.maccc.plist`: a weekly run of the chosen profile, everything to the Trash, no sudo, silent report in `~/.mac_tweaker/scheduled.log`. `w`/`h`/`p` pick the weekday, hour and profile; `Enter` installs, `d` removes the agent.
 
+### 10. Extended cleanup (key `0`)
+
+Dedicated categories, opt-in:
+
+| Category | Risk | What it cleans |
+|---|---|---|
+| `trash` | safe | contents of `~/.Trash` (permanent) |
+| `temp-files` | safe | `/tmp` and `/private/var/folders/*/*/T` older than 24 h |
+| `browser-cache` | moderate | Chrome, Safari, Firefox, Arc |
+| `downloads` | risky | files in `~/Downloads` older than 30 days |
+| `ios-backups` | risky | iPhone/iPad backups in `MobileSync/Backup` |
+| `mail-attachments` | risky | Mail attachments |
+| `language-files` | risky | unused `.lproj` inside `.app` (breaks the signature!) |
+| `large-files` | risky | files above the threshold in Downloads/Documents/Desktop |
+| `duplicates` | risky | identical files; the newest copy is kept |
+
+Risky categories are hidden by default: `i` shows them (CLI: `--unsafe`). `Tab` switches Trash ↔ hard delete.
+
+### 11. Project artifacts (key `a`)
+
+Finds rebuildable stuff: `node_modules` older than 30 days, `.next/.turbo/.parcel-cache`, Git-ignored `coverage/dist/build/out`, Rust `target`, Go `bin/dist` (opt-in), stale and orphaned git worktrees. Every candidate is revalidated before deletion (marker file, Git ignore, no nested `.git`).
+
+### 12. Uninstall apps (key `u`)
+
+Removes an app together with its data: `Application Support`, `Preferences`, `Caches`, `Logs`, `Saved Application State`, `WebKit`, `HTTPStorages`, `Containers`, `Group Containers`, `Application Scripts`, and `LaunchAgents` pointing into the bundle. Press `f` to list related files.
+
+### 13. Maintenance (key `m`)
+
+Flush DNS cache, `purge` (purgeable space), rebuild LaunchServices, delete Time Machine local snapshots.
+
+## Machine API (JSON)
+
+```bash
+maccc scan --json --all              # all safe categories + cache profile
+maccc scan --json -c trash,downloads --unsafe --verbose
+maccc clean --json --all --dry-run   # plan only
+maccc clean --json --all --yes       # actual cleanup (to Trash)
+```
+
+`clean --json` requires `--all` or `--categories`, and `--yes` for real deletion; dry-run needs no confirmation. Shape: `version: 1`, `sizeBasis: "estimated-logical-bytes"`, statuses `deleted | trashed | would-delete | rejected | skipped`, separate actual and expected byte counters.
+
+## Settings `~/.mac_tweaker/config.json`
+
+```bash
+maccc config --init                  # create with defaults
+maccc config --show
+maccc config --set downloadsDaysOld=45
+```
+
+Keys: `downloadsDaysOld`, `largeFilesMinSizeMb`, `duplicatesMinSizeMb`, `tempFilesMinAgeHours`, `nodeModulesDaysOld`, `projectScanMaxDepth`, `excludePaths`, `includeEcosystems`, `extraPaths`, `defaultCategories`, `excludeCategories` — range-validated.
+
 ---
 
 ## CLI mode (for cron, ssh and scripts)
@@ -379,6 +436,33 @@ python3 maccc.py schedule uninstall -y
 # dangerous targets (AI model weights, Docker/OrbStack VM disks) are skipped
 # by default; opt in explicitly:
 python3 maccc.py clean --profile dev --dangerous -y
+
+# extended categories and machine-readable JSON
+python3 maccc.py categories
+python3 maccc.py scan  --json --all
+python3 maccc.py scan  --json -c trash,downloads --unsafe --verbose
+python3 maccc.py clean --json --all --dry-run
+python3 maccc.py clean --json --all --yes
+
+# project artifacts
+python3 maccc.py repo --json
+python3 maccc.py repo -c node-modules --root ~/dev
+python3 maccc.py repo --clean --dry-run -y
+
+# uninstall apps
+python3 maccc.py uninstall
+python3 maccc.py uninstall --app telegram --dry-run -v
+python3 maccc.py uninstall --app telegram --yes
+
+# maintenance (DNS, purge, LaunchServices, snapshots)
+python3 maccc.py maintenance --dns
+python3 maccc.py maintenance --purgeable --launchservices
+python3 maccc.py maintenance --timemachine --dry-run
+
+# settings
+python3 maccc.py config --init
+python3 maccc.py config --show
+python3 maccc.py config --set downloadsDaysOld=45
 ```
 
 Without a TTY (pipe, cron) a plain text menu is used automatically instead of the TUI.
@@ -427,7 +511,7 @@ for p in ("/tmp/fake_mac/home/Library/Application Support/RemovedApp",
     os.path.exists(p) and os.utime(p, (old, old))
 PY
 
-# 3. run the 346 checks
+# 3. run the 430 checks
 HOME=/tmp/fake_mac/home \
 MACTWEAKER_HOME=/tmp/fake_mac/home \
 MACTWEAKER_SYSROOT=/tmp/fake_mac/sys \
@@ -442,7 +526,7 @@ open /tmp/preview/preview.html
 # 5. build the single-file bundle
 python3 build_bundle.py && python3 dist/maccc_bundle.py --version
 
-# 6. run the TUI in a real pseudo-terminal (27 checks)
+# 6. run the TUI in a real pseudo-terminal (30 checks)
 chmod -R a+rwX /tmp/fake_mac
 HOME=/tmp/fake_mac/home MACTWEAKER_HOME=/tmp/fake_mac/home \
 MACTWEAKER_SYSROOT=/tmp/fake_mac/sys \

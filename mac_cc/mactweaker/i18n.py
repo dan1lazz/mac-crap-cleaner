@@ -1126,6 +1126,188 @@ CATALOG: Dict[str, str] = {
     "Отключить iPhone Mirroring": "Disable iPhone Mirroring",
     "Запрет зеркалирования экрана iPhone; Sequoia (15), экспериментально":
         "Blocks iPhone screen mirroring; Sequoia (15), experimental",
+
+    # ---- расширенные категории (extras) ----
+    "Корзина": "Trash",
+    "Временные файлы": "Temporary files",
+    "/tmp и /private/var/folders/*/*/T (старше 24 часов)":
+        "/tmp and /private/var/folders/*/*/T (older than 24 hours)",
+    "Кэш браузеров": "Browser cache",
+    "Chrome, Safari, Firefox, Arc — закройте браузеры заранее":
+        "Chrome, Safari, Firefox, Arc — close the browsers first",
+    "Старые файлы в ~/Downloads": "Old files in ~/Downloads",
+    "файлы в ~/Downloads старше 30 дней":
+        "files in ~/Downloads older than 30 days",
+    "Резервные копии iOS": "iOS backups",
+    "бэкапы iPhone/iPad в MobileSync/Backup":
+        "iPhone/iPad backups in MobileSync/Backup",
+    "Вложения Mail": "Mail attachments",
+    "скачанные вложения почты": "downloaded mail attachments",
+    "Локализации приложений": "App localizations",
+    "неиспользуемые .lproj внутри .app (ломает подпись!)":
+        "unused .lproj inside .app (breaks the signature!)",
+    "Крупные файлы": "Large files",
+    "файлы больше порога в ~/Downloads, ~/Documents, ~/Desktop":
+        "files above the threshold in ~/Downloads, ~/Documents, ~/Desktop",
+    "Дубликаты файлов": "Duplicate files",
+    "одинаковые файлы; остаётся самая свежая копия":
+        "identical files; the newest copy is kept",
+    "Базовое": "Core",
+    "Браузеры": "Browsers",
+    "Пользователь": "User",
+    "Приложения": "Applications",
+    "Репозитории": "Repositories",
+    "содержимое ~/.Trash — удаляется навсегда":
+        "contents of ~/.Trash — deleted permanently",
+    "умеренный": "moderate",
+    "рискованно": "risky",
+    "безопасно": "safe",
+    "спросить": "ask",
+    "совет": "advice",
+    "«сироты» в Application Support, Caches, Preferences…":
+        "orphans in Application Support, Caches, Preferences…",
+    "node_modules": "node_modules",
+    "Артефакты сборки Node.js": "Node.js build artifacts",
+    "Артефакты Rust": "Rust artifacts",
+    "Каталог target рядом с Cargo.toml": "target dir next to Cargo.toml",
+    "Артефакты Go": "Go artifacts",
+    "Игнорируемые Git каталоги bin и dist": "Git-ignored bin and dist dirs",
+    "Git worktrees": "Git worktrees",
+    "Осиротевшие или давно не использовавшиеся рабочие деревья":
+        "Orphaned or long-unused working trees",
+    "node_modules рядом с package.json": "node_modules next to package.json",
+    "Каталоги сборки и кэши проекта Node.js":
+        "Node.js project build dirs and caches",
+    "Устаревший или осиротевший Git worktree":
+        "Stale or orphaned Git worktree",
+    "Осиротевшая запись git worktree (каталог уже удалён)":
+        "Orphaned git worktree record (directory already gone)",
+    "Игнорируемые артефакты Go bin рядом с go.mod":
+        "Git-ignored Go bin next to go.mod",
+    "Игнорируемые артефакты Go dist рядом с go.mod":
+        "Git-ignored Go dist next to go.mod",
+
+    # ---- расширенная очистка / репозитории / деинсталлятор / обслуживание ----
+    "Расширенная очистка": "Extended cleanup",
+    "загрузки, временные файлы, бэкапы iOS, дубликаты…":
+        "downloads, temp files, iOS backups, duplicates…",
+    "Артефакты проектов": "Project artifacts",
+    "node_modules, target, build, git worktrees":
+        "node_modules, target, build, git worktrees",
+    "Удаление приложений": "Uninstall apps",
+    "приложение + его кэши, настройки, контейнеры":
+        "the app plus its caches, settings, containers",
+    "Обслуживание": "Maintenance",
+    "DNS, purge, LaunchServices, снапшоты":
+        "DNS, purge, LaunchServices, snapshots",
+    " расширенная очистка": " extended cleanup",
+    " артефакты проектов": " project artifacts",
+    " удаление приложений": " uninstall apps",
+    " обслуживание": " maintenance",
+    " рискованные: {risk} • удаление: {mode} ":
+        " risky: {risk} • deletion: {mode} ",
+    "Нажмите «s», чтобы просканировать категории.":
+        "Press «s» to scan the categories.",
+    "i — показать/скрыть рискованные категории":
+        "i — show/hide risky categories",
+    "Рискованные категории: {v}": "Risky categories: {v}",
+    "показаны": "shown",
+    "скрыты": "hidden",
+    "Вложения Mail и бэкапы iOS будут удалены безвозвратно.":
+        "Mail attachments and iOS backups will be deleted permanently.",
+    "⚠ Рискованные цели: {n}": "⚠ Risky targets: {n}",
+    "Способ: ": "Mode: ",
+    " node_modules старше {days} дн. • go: {go} ":
+        " node_modules older than {days} d • go: {go} ",
+    "Находит артефакты, которые можно пересобрать:":
+        "Finds artifacts that can be rebuilt:",
+    "node_modules • .next/.turbo/.parcel-cache • coverage/dist/build/out":
+        "node_modules • .next/.turbo/.parcel-cache • coverage/dist/build/out",
+    "target (Rust) • bin/dist (Go) • старые git worktrees":
+        "target (Rust) • bin/dist (Go) • stale git worktrees",
+    " — начать сканирование": " — start scanning",
+    "Go-артефакты: {v}": "Go artifacts: {v}",
+    "включены": "enabled",
+    "выключены": "disabled",
+    "Найдено {n} объектов на {size}": "Found {n} items totalling {size}",
+    "Удаление артефактов": "Delete artifacts",
+    "Рискованных (git worktrees): {n} — проверьте список!":
+        "Risky (git worktrees): {n} — check the list!",
+    " найдено: {n} • связанные файлы: {rel} ":
+        " found: {n} • related files: {rel} ",
+    "показаны": "shown",
+    "скрыты": "hidden",
+    "Удаляет приложение вместе с его данными:":
+        "Removes an app together with its data:",
+    "Application Support • Preferences • Caches • Logs":
+        "Application Support • Preferences • Caches • Logs",
+    "Saved Application State • WebKit • HTTPStorages • Containers":
+        "Saved Application State • WebKit • HTTPStorages • Containers",
+    "Group Containers • Application Scripts • LaunchAgents":
+        "Group Containers • Application Scripts • LaunchAgents",
+    "Приложений найдено: {n}": "Apps found: {n}",
+    "отмечено: {n} приложений, {size}": "selected: {n} apps, {size}",
+    "Приложений: {n}   Объём: {size}": "Apps: {n}   Size: {size}",
+    "Закройте выбранные приложения заранее.": "Close the selected apps beforehand.",
+    "Удалено приложений: {n} — всё в Корзине":
+        "Apps removed: {n} — everything is in the Trash",
+    " обслуживание macOS вне удаления файлов ":
+        " macOS maintenance outside file cleanup ",
+    "Выберите задачи и нажмите «x». DNS/purge требуют sudo.":
+        "Select tasks and press «x». DNS/purge require sudo.",
+    "снапшотов: {n}": "snapshots: {n}",
+    "доступно только на macOS": "available on macOS only",
+    "Будет выполнено: {n}": "Will run: {n}",
+    "выполнить": "run",
+    "локальных снапшотов нет": "no local snapshots",
+    "удалено снапшотов: {ok} из {n}": "snapshots deleted: {ok} of {n}",
+    "Найдено {n} объектов": "Found {n} items",
+    "Найдено {n} целей на {size} — отметьте нужное и нажмите «x»":
+        "Found {n} targets, {size} — tick what you need and press «x»",
+    "отмечено: {n} целей, {size}, файлов: {files}":
+        "selected: {n} targets, {size}, files: {files}",
+    "Рискованные категории: {v}": "Risky categories: {v}",
+    "«рискованные»: да": "risky: yes",
+    "«рискованные»: нет": "risky: no",
+
+    # ---- CLI: категории/config/uninstall/maintenance/repo ----
+    "Список категорий очистки": "Cleanup categories",
+    "Настройки": "Settings",
+    "--init: создать конфиг": "--init: create config",
+    "сохранено изменений: {n}": "settings changed: {n}",
+    "приложения не найдены": "no applications found",
+    "Укажите --app <часть имени> для удаления.":
+        "Specify --app <part of the name> to remove.",
+    "Удалить приложений: {n} ({size})?": "Delete {n} apps ({size})?",
+    "Нечего удалять (только рискованные; укажите категорию явно).":
+        "Nothing to delete (risky only; name the category explicitly).",
+    "Артефакты репозиториев": "Repository artifacts",
+    "ничего не найдено": "nothing found",
+    "ИТОГО найдено": "TOTAL found",
+    "будет выполнен сброс кэша DNS": "DNS cache will be flushed",
+    "кэш DNS сброшен": "DNS cache flushed",
+    "нужен root или sudo без пароля (выполните sudo -v)":
+        "root or passwordless sudo required (run sudo -v)",
+    "не удалось сбросить DNS: {msg}": "failed to flush DNS: {msg}",
+    "нет прав": "permission denied",
+    "будет вызван purge (освобождение изменяемого места)":
+        "purge will be run (free up purgeable space)",
+    "изменяемое место освобождено": "purgeable space freed",
+    "purge не выполнен: {msg}": "purge failed: {msg}",
+    "будет пересобрана база LaunchServices":
+        "LaunchServices database will be rebuilt",
+    "база LaunchServices пересобрана": "LaunchServices database rebuilt",
+    "lsregister вернул ошибку: {msg}": "lsregister failed: {msg}",
+    "Удалить ВСЕ локальные снапшоты ({n})? Необратимо.":
+        "Delete ALL local snapshots ({n})? Irreversible.",
+    "будет удалено снапшотов: {n}": "snapshots to delete: {n}",
+    "обслуживание": "maintenance",
+    "расширенная очистка": "extended cleanup",
+    "Да": "Yes",
+    "Нет": "No",
+    "не удалось": "failed",
+    "… ещё {n}": "… {n} more",
+    "Кэш-профиль": "Cache profile",
 }
 
 # Служебные строки, которые встречаются в данных как части фраз

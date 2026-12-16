@@ -3,6 +3,44 @@
 Все заметные изменения проекта. Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
 версии — [SemVer](https://semver.org/lang/ru/).
 
+## [2.3.0] — 2026-12-16
+
+### Добавлено
+- **Расширенные категории очистки (`extras.py`).** Паритет с mac-cleaner-cli:
+  `trash`, `temp-files` (/tmp, /private/var/folders старше 24 ч),
+  `browser-cache` (Chrome/Safari/Firefox/Arc), `downloads` (старше 30 дней),
+  `ios-backups`, `mail-attachments`, `language-files` (.lproj), `large-files`,
+  `duplicates` (по размеру + SHA-1, остаётся самая свежая копия).
+  Рискованные скрыты за `--unsafe` (CLI) и клавишей `i` (TUI); пути
+  валидируются точечно, общий белый список `is_safe()` не ослаблен.
+- **Сканер артефактов проектов (`reposcan.py`).** `node_modules` (возрастной
+  порог), `.next/.turbo/.parcel-cache`, игнорируемые Git `coverage/dist/build/out`,
+  Rust `target`, Go `bin/dist` (opt-in), старые/осиротевшие git worktrees.
+  Маркер — обычный файл в непосредственном родителе; перед удалением
+  повторная проверка (`revalidate`).
+- **Деинсталлятор (`uninstall.py`).** Приложение + Application Support,
+  Preferences, Caches, Logs, Saved Application State, WebKit, HTTPStorages,
+  Containers, Group Containers, Application Scripts, LaunchAgents.
+  Команда `maccc uninstall`, экран `u`.
+- **Обслуживание (`maintenance.py`).** Сброс DNS, `purge`, пересборка
+  LaunchServices, удаление локальных снапшотов — команда `maccc maintenance`
+  и экран `m`.
+- **Машинный API.** `scan --json` и `clean --json` (version 1, статусы
+  `deleted|trashed|would-delete|rejected|skipped`, `sizeBasis`,
+  `wouldFreeSpace` отдельно от `totalFreedSpace`), `categories`,
+  `uninstall --json`, `maintenance --json`, `repo --json`.
+- **Настройки `config.json`.** `maccc config --init/--show/--set key=value`
+  с проверкой диапазонов; `excludePaths`, `extraPaths`, пороги сканеров.
+- **TUI:** пункты главного меню `0` (расширенная очистка), `a` (артефакты
+  проектов), `u` (удаление приложений), `m` (обслуживание); меню теперь
+  корректно отдаёт высоту пунктам, а не советам.
+
+### Исправлено
+- Регистронезависимая APFS: связанные файлы приложения больше не дублируются
+  (`Telegram`/`telegram`) — дедупликация по `(st_dev, st_ino)`.
+- `clean --json` без `--all/--categories` и без `--yes` возвращает явную
+  ошибку, а не пустой отчёт.
+
 ## [2.2.5] — 2026-12-02
 
 ### Добавлено
