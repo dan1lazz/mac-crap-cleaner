@@ -20,7 +20,7 @@ Mac Crap Cleaner (MacCC) — псевдографический инструме
     cli        субкоманды для запуска без интерфейса
 """
 
-__version__ = "2.3.0"
+__version__ = "2.3.1"
 __all__ = ["safety", "osprofile", "system", "junk", "extras", "reposcan",
            "leftovers", "uninstall", "config", "maintenance", "startup",
            "schedule", "tweaks", "ui", "app", "cli", "__version__"]
