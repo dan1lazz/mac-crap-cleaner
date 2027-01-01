@@ -72,6 +72,7 @@ HELP_TEXT = """\
 Управление
 ──────────
 ↑ ↓ / j k        перемещение по списку
+Колесо мыши      прокрутка меню и списков
 PgUp PgDn        страница
 Home End         в начало / в конец
 Пробел           отметить/снять отметку
@@ -204,6 +205,10 @@ class App:
                     continue
                 if key in ("mouse",):
                     continue
+                if key == Key.WHEEL_UP:
+                    key = Key.UP
+                elif key == Key.WHEEL_DOWN:
+                    key = Key.DOWN
                 if len(key) == 1:
                     key = key.lower()      # подсказки в CAPS, ввод не зависит от регистра
                 if self.dialog is not None:
@@ -458,6 +463,7 @@ HELP_TEXT_EN = """\
 Controls
 ────────
 ↑ ↓ / j k          move through the list
+Mouse wheel        scroll menus and lists
 PgUp PgDn          page up / page down
 Home End           first / last item
 Space              toggle selection

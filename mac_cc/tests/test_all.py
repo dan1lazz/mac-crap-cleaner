@@ -394,7 +394,16 @@ check(decode_key("\x1b") == Key.ESC, "Esc")
 check(decode_key(" ") == Key.SPACE, "пробел")
 check(decode_key("\x03") == Key.CTRL_C, "Ctrl+C")
 check(decode_key("q") == "q", "обычный символ")
-check(decode_key("\x1b[<64;10;10M") == "mouse", "прокрутка мыши")
+check(decode_key("\x1b[<64;10;10M") == Key.WHEEL_UP, "SGR колесо вверх")
+check(decode_key("\x1b[<65;10;10M") == Key.WHEEL_DOWN, "SGR колесо вниз")
+check(decode_key("\x1b[<68;10;10M") == Key.WHEEL_UP, "SGR колесо вверх с Shift")
+check(decode_key("\x1b[<65;10;10m") == Key.WHEEL_DOWN, "SGR release колесо вниз")
+check(decode_key("\x1b[M" + chr(96) + "!!") == Key.WHEEL_UP, "X10 колесо вверх")
+check(decode_key("\x1b[M" + chr(97) + "!!") == Key.WHEEL_DOWN, "X10 колесо вниз")
+check(decode_key("\x1b[M" + chr(224) + "!!") == Key.WHEEL_UP,
+      "X10 координаты с верхним битом сохраняются")
+check(decode_key("\x1b[<0;10;10M") == "mouse", "обычная кнопка мыши")
+check(decode_key("\x1b[<66;10;10M") == "mouse", "горизонтальное колесо игнорируется")
 check(decode_key("\x1b[99Z") == "", "неизвестная ESC-последовательность игнорируется")
 
 # навигация сквозь заголовки групп в обе стороны

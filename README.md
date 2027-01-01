@@ -261,6 +261,7 @@ Hotkeys:
 | Key | Action |
 |---|---|
 | `Up` `Down` / `j` `k` | move through the list (group headers are skipped in both directions) |
+| Mouse wheel | scroll menus and lists |
 | `PgUp` `PgDn` `Home` `End` | page navigation |
 | `Space` | check / uncheck |
 | `a` | check all / uncheck all |

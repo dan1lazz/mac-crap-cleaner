@@ -160,6 +160,7 @@ def main() -> int:
     # сценарий: меню → очистка → скан → отметить всё → x → «нет» → назад
     #          → автозагрузка → скан → назад → настройки → назад → выход
     scenario = [
+        ("menu-wheel-down", "\x1b[<65;10;10M"),
         ("cleaner-open", "1"),
         ("cleaner-scan", "s"),
         ("cleaner-all", "a"),
@@ -218,6 +219,8 @@ def main() -> int:
         elif name in ("orphans-down", "orphans-up"):
             # ждём именно кадр с курсором (инверсная строка), а не фикс. паузу
             frames[name] = drain_until(fd, b"\x1b[7m", 8.0)
+        elif name == "menu-wheel-down":
+            frames[name] = drain(0.7)
         else:
             frames[name] = drain(2.2 if name in ("disk-open", "disk-wait", "info-top")
                                  else 1.6 if name.endswith("scan") else 0.5)
@@ -238,9 +241,13 @@ def main() -> int:
     check("Traceback" not in whole, "нет трейсбеков")
     check("Operation not permitted" not in whole, "нет ошибок доступа (SIP/TCC)")
     check("\x1b[?1049h" in whole, "включён alternate screen")
+    check("\x1b[?1000h" in whole and "\x1b[?1006h" in whole,
+          "включён mouse reporting")
     check("\x1b]0;Mac Crap Cleaner\x07" in whole,
           "заголовок окна терминала = «Mac Crap Cleaner»")
     check("\x1b[?1049l" in whole, "alternate screen выключен при выходе")
+    check("\x1b[?1006l" in whole and "\x1b[?1000l" in whole,
+          "mouse reporting выключен при выходе")
     check("\x1b[?" in whole or "\x1b[3" in whole or "\x1b[9" in whole,
           "используются цвета/атрибуты")
     check("███╗" in clean or "MAC" in clean.upper(), "нарисован логотип")
@@ -281,6 +288,11 @@ def main() -> int:
     r_down, r_up = cursor_row(down_frame), cursor_row(up_frame)
     check(r_down != -1 and r_up != -1 and r_up < r_down,
           f"курсор поднимается вверх по списку (строка {r_down} → {r_up})")
+    wheel_frame = frames.get("menu-wheel-down", b"").decode("utf-8", "replace")
+    r_boot = cursor_row(frames.get("boot", b"").decode("utf-8", "replace"))
+    r_wheel = cursor_row(wheel_frame)
+    check(r_boot != -1 and r_wheel != -1 and r_wheel > r_boot,
+          f"колесо вниз перемещает курсор меню ({r_boot} → {r_wheel})")
     check(os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0,
           f"процесс завершился кодом {os.WEXITSTATUS(status) if os.WIFEXITED(status) else '?'}")
 

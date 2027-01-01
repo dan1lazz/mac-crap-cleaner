@@ -48,6 +48,8 @@ class Key:
     CTRL_C = "ctrl_c"
     CTRL_L = "ctrl_l"
     DELETE = "delete"
+    WHEEL_UP = "wheel_up"
+    WHEEL_DOWN = "wheel_down"
 
 
 _ESC_MAP = {
@@ -81,8 +83,25 @@ def decode_key(seq: str) -> str:
         rest = seq[1:]
         if rest in _ESC_MAP:
             return _ESC_MAP[rest]
-        if rest.startswith("[<") or rest.startswith("[M"):
-            return "mouse"          # прокрутка колесом — обработчики игнорируют
+        if rest.startswith("[<"):
+            match = re.match(r"^\[<(\d+);\d+;\d+[Mm]$", rest)
+            if match:
+                code = int(match.group(1))
+                if code & 64:
+                    if code & 3 == 0:
+                        return Key.WHEEL_UP
+                    if code & 3 == 1:
+                        return Key.WHEEL_DOWN
+            return "mouse"
+        if rest.startswith("[M"):
+            if len(rest) == 5:
+                code = ord(rest[2]) - 32
+                if code & 64:
+                    if code & 3 == 0:
+                        return Key.WHEEL_UP
+                    if code & 3 == 1:
+                        return Key.WHEEL_DOWN
+            return "mouse"
         return ""                   # неизвестная escape-последовательность
     return seq
 
@@ -649,7 +668,7 @@ class Terminal:
             tty.setcbreak(self._fd)
         except Exception:  # noqa: BLE001
             self._fd = None
-        sys.stdout.write("\033[?1049h\033[?25l\033[2J")
+        sys.stdout.write("\033[?1049h\033[?1000h\033[?1006h\033[?25l\033[2J")
         # заголовок окна терминала (icon + title)
         sys.stdout.write(f"\033]0;{APP_TITLE}\007")
         sys.stdout.flush()
@@ -663,7 +682,7 @@ class Terminal:
         if not self._active:
             return
         self._active = False
-        sys.stdout.write("\033[?25l\033[0m\033[?1049l")
+        sys.stdout.write("\033[?1006l\033[?1000l\033[?25l\033[0m\033[?1049l")
         sys.stdout.flush()
         if self._fd is not None and self._saved is not None:
             try:
@@ -702,7 +721,10 @@ class Terminal:
         if ch == b"\x1b":
             # соберём escape-последовательность
             seq = "\x1b"
-            for _ in range(8):
+            sgr_mouse = False
+            x10_mouse = False
+            latin1 = False
+            for idx in range(32):
                 try:
                     import select as _sel
                     if not _sel.select([sys.stdin], [], [], 0.02)[0]:
@@ -712,9 +734,23 @@ class Terminal:
                     break
                 if not nxt:
                     break
-                seq += nxt.decode("utf-8", "ignore")
-                if nxt.isalpha() or nxt in (b"~",):
+                if idx == 0 and nxt == b"[":
+                    pass
+                elif idx == 1 and seq == "\x1b[" and nxt == b"<":
+                    sgr_mouse = True
+                elif idx == 1 and seq == "\x1b[" and nxt == b"M":
+                    x10_mouse = True
+                    latin1 = True
+                seq += nxt.decode("latin-1" if latin1 else "utf-8", "ignore")
+                if x10_mouse and len(seq) >= 6:
                     break
+                if sgr_mouse and nxt in (b"M", b"m"):
+                    break
+                if not sgr_mouse and not x10_mouse and idx >= 7:
+                    break
+                if nxt.isalpha() or nxt in (b"~",):
+                    if not sgr_mouse and not x10_mouse:
+                        break
             key = decode_key(seq)
             return key or Key.ESC
         # обычный символ (возможно, многобайтовый)
